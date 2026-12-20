@@ -34,10 +34,10 @@ function createWindow() {
 app.whenReady().then(() => {
   // Mikrofon-Zugriff erlauben
   session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => {
-    cb(['media', 'audioCapture', 'clipboard-sanitized-write'].includes(permission));
+    cb(['media', 'audioCapture', 'clipboard-sanitized-write', 'midi', 'midiSysex', 'speaker-selection'].includes(permission));
   });
   session.defaultSession.setPermissionCheckHandler((wc, permission) =>
-    ['media', 'audioCapture'].includes(permission));
+    ['media', 'audioCapture', 'midi', 'midiSysex', 'speaker-selection'].includes(permission));
   createWindow();
   setupUpdater();
 });

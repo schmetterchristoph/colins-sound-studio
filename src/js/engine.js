@@ -299,11 +299,17 @@
   };
 
   // ---------- Live-Wiedergabe ----------
+  E.sinkId = '';
+  E.newContext = function (opts) {
+    const o = Object.assign({ latencyHint: 'interactive' }, opts || {});
+    if (E.sinkId) { try { return new AudioContext(Object.assign({ sinkId: E.sinkId }, o)); } catch (e) { /* Gerät weg */ } }
+    return new AudioContext(o);
+  };
   let live = null;
   E.isPlaying = () => !!live;
   E.play = function (st, fromBeat, onEnd) {
     E.stop();
-    const ctx = new AudioContext({ latencyHint: 'interactive', sampleRate: 44100 });
+    const ctx = E.newContext({ sampleRate: 44100 });
     const info = E.schedule(ctx, ctx.destination, st, fromBeat, { metronome: st.metronome });
     live = { ctx, info, fromBeat, onEnd };
     return live;

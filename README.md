@@ -7,6 +7,8 @@ Gitarre ins Mikrofon spielen – das Studio hört zu, schreibt **Noten und Tabs*
 | Bereich | Was geht |
 |---|---|
 | 🎤 Aufnahme | Mikrofon wählen, 1-2-3-4 einzählen, optional mit Drums & Bass mitspielen, Mithören mit Effekten, Pegelanzeige |
+| 🎛 Audio-Interface | M-Audio (M-Track, AIR …) wird automatisch als Eingang und Ausgang gewählt, Eingang 1/2 wählbar, Latenz-Ausgleich |
+| 🎹 MIDI-Keyboard | Keyboards und Pads (z. B. M-Audio Keystation/Oxygen) spielen live das Editor-Instrument bzw. Drums, „MIDI aufnehmen“ schreibt Tasten direkt als Noten |
 | 🎸 Stimmgerät | Echtzeit-Tuner mit Cent-Anzeige und Saiten-Hinweis |
 | 🎼 Noten-Erkennung | Einzeltöne (Riffs/Melodien) werden zu Noten + Tabulatur, Akkorde werden je Takt erkannt, Tempo-Erkennung |
 | ✋ Editor | Noten per Drag & Drop verschieben, Länge ziehen, Doppelklick setzt/löscht, Mehrfachauswahl, Einrasten, Transponieren, Rückgängig, Tab-Zahl anklicken = andere Saite |

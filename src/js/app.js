@@ -30,7 +30,7 @@
     if (value != null) sel.value = value;
   }
   function preview(midi) {
-    if (!previewCtx) previewCtx = new AudioContext();
+    if (!previewCtx) previewCtx = Engine.newContext();
     if (editTarget === 'bass') { Sounds.bass(previewCtx, previewCtx.destination, midi, previewCtx.currentTime + 0.01, 0.4, 0.9, st.bass.sound); return; }
     const g = previewCtx.createGain(); g.gain.value = 0.6; g.connect(previewCtx.destination);
     Sounds.guitarNote(previewCtx, g, midi, previewCtx.currentTime + 0.01, 0.35, 0.8, st.guitar.sound === 'lead' ? 'lead' : 'electric');
@@ -108,20 +108,42 @@
   }
 
   // ---------- Mikrofon ----------
+  const MAUDIO = /m-?audio|m-track|air ?192|fast ?track|m-game|duo|quattro/i;
   async function listMics() {
     try {
       const devs = await navigator.mediaDevices.enumerateDevices();
-      const mics = devs.filter((d) => d.kind === 'audioinput');
-      const cur = $('#micSel').value;
-      $('#micSel').innerHTML = '<option value="">Standard-Mikrofon</option>' +
-        mics.filter((m) => m.deviceId && m.deviceId !== 'default').map((m, i) => `<option value="${m.deviceId}">${m.label || 'Mikrofon ' + (i + 1)}</option>`).join('');
-      $('#micSel').value = cur;
+      const mics = devs.filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
+      const outs = devs.filter((d) => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
+      const cur = $('#micSel').value || localStorage.getItem('css-mic') || '';
+      $('#micSel').innerHTML = '<option value="">Standard-Mikrofon</option>' + mics.map((m, i) => `<option value="${m.deviceId}">${escapeHtml(m.label || 'Mikrofon ' + (i + 1))}</option>`).join('');
+      $('#micSel').value = mics.some((m) => m.deviceId === cur) ? cur : '';
+      // M-Audio-Interface automatisch nehmen, wenn noch nichts gewählt ist
+      if (!$('#micSel').value && !localStorage.getItem('css-mic-chosen')) {
+        const ma = mics.find((m) => MAUDIO.test(m.label));
+        if (ma) { $('#micSel').value = ma.deviceId; localStorage.setItem('css-mic', ma.deviceId); toast('🎛 ' + ma.label + ' erkannt und als Eingang gewählt', 4000); }
+      }
+      const curOut = $('#outSel').value || localStorage.getItem('css-out') || '';
+      $('#outSel').innerHTML = '<option value="">Standard</option>' + outs.map((m, i) => `<option value="${m.deviceId}">${escapeHtml(m.label || 'Ausgang ' + (i + 1))}</option>`).join('');
+      $('#outSel').value = outs.some((m) => m.deviceId === curOut) ? curOut : '';
+      if (!$('#outSel').value && !localStorage.getItem('css-out-chosen')) {
+        const ma = outs.find((m) => MAUDIO.test(m.label));
+        if (ma) { $('#outSel').value = ma.deviceId; localStorage.setItem('css-out', ma.deviceId); }
+      }
+      Engine.sinkId = $('#outSel').value;
     } catch (e) { /* egal */ }
+  }
+  // gewählten Eingang (1, 2 oder beide) als Mono-Signal
+  function inputNode(ctx, src) {
+    const ch = $('#inChan').value;
+    if (ch === 'mix') return src;
+    const sp = ctx.createChannelSplitter(2); src.connect(sp);
+    const g = ctx.createGain(); sp.connect(g, ch === '2' ? 1 : 0);
+    return g;
   }
   async function getMic() {
     const id = $('#micSel').value;
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { deviceId: id ? { exact: id } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
+      audio: { deviceId: id ? { exact: id } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: { ideal: 2 } }
     });
     listMics();
     return stream;
@@ -133,23 +155,29 @@
     if (recSession) return;
     if (tuner) stopTuner();
     Engine.stop(); $('#btnPlay').classList.remove('on'); $('#btnPlay').textContent = '▶';
-    let stream;
-    try { stream = await getMic(); }
-    catch (e) { toast('Kein Mikrofon gefunden oder Zugriff verweigert.', 4000); return; }
-    const ctx = new AudioContext({ latencyHint: 'interactive' });
-    const src = ctx.createMediaStreamSource(stream);
-    const proc = ctx.createScriptProcessor(4096, 1, 1);
-    const sink = ctx.createGain(); sink.gain.value = 0;
+    const midiOnly = kind === 'midi';
+    let stream = null;
+    if (!midiOnly) {
+      try { stream = await getMic(); }
+      catch (e) { toast('Kein Mikrofon gefunden oder Zugriff verweigert.', 4000); return; }
+    }
+    const ctx = Engine.newContext();
     const an = ctx.createAnalyser(); an.fftSize = 1024;
-    src.connect(proc); proc.connect(sink); sink.connect(ctx.destination); src.connect(an);
-    const session = { ctx, stream, chunks: [], t0: null, an, startTime: 0 };
-    proc.onaudioprocess = (e) => {
-      const d = e.inputBuffer.getChannelData(0);
-      session.chunks.push({ t: e.playbackTime, data: new Float32Array(d) });
-    };
-    const voice = kind === 'voice';
+    const session = { ctx, stream, chunks: [], t0: null, an, startTime: 0, midi: [] };
+    let src = null;
+    if (stream) {
+      src = inputNode(ctx, ctx.createMediaStreamSource(stream));
+      const proc = ctx.createScriptProcessor(4096, 1, 1);
+      const sink = ctx.createGain(); sink.gain.value = 0;
+      src.connect(proc); proc.connect(sink); sink.connect(ctx.destination); src.connect(an);
+      proc.onaudioprocess = (e) => {
+        const d = e.inputBuffer.getChannelData(0);
+        session.chunks.push({ t: e.playbackTime, data: new Float32Array(d) });
+      };
+    }
+    const voice = kind === 'voice' || midiOnly;
     const fromBeat = voice ? Math.floor(cursor / 4) * 4 : 0;
-    if (!voice && $('#optMonitor').checked) {
+    if (src && !voice && $('#optMonitor').checked) {
       const fxIn = Sounds.buildFx(ctx, ctx.destination, st.guitar.fx, st.bpm); src.connect(fxIn);
     }
     const spb = 60 / st.bpm;
@@ -170,10 +198,13 @@
     }
     session.t0 = startAt + lead;
     session.kind = kind; session.fromBeat = fromBeat;
-    session.latency = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+    session.outLatency = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+    session.latency = session.outLatency + (+$('#latency').value || 0) / 1000;
     recSession = session;
     $('#btnRec').classList.add('on');
-    if (voice) {
+    if (midiOnly) {
+      $('#btnMidiRec').classList.add('on'); $('#btnMidiRec').textContent = '⏹ MIDI-Aufnahme stoppen';
+    } else if (voice) {
       $('#btnVoiceRec').classList.add('on');
       $('#voiceRecLabel').textContent = countIn ? 'EINZÄHLEN …' : 'SING! – STOPP';
       if (countIn) setTimeout(() => { if (recSession === session) $('#voiceRecLabel').textContent = 'SING! – STOPP'; }, (lead + 0.25) * 1000);
@@ -204,7 +235,20 @@
     $('#btnRec').classList.remove('on'); $('#btnRecBig').classList.remove('on', 'counting');
     $('#recLabel').textContent = 'AUFNAHME STARTEN'; $('#meterBar').style.width = '0';
     $('#btnVoiceRec').classList.remove('on'); $('#voiceRecLabel').textContent = 'STIMME AUFNEHMEN';
-    s.stream.getTracks().forEach((t) => t.stop());
+    $('#btnMidiRec').classList.remove('on'); $('#btnMidiRec').textContent = '🎹 MIDI aufnehmen (Song läuft mit)';
+    const midiRes = finishMidiCapture(s);
+    if (s.stream) s.stream.getTracks().forEach((t) => t.stop());
+    if (s.kind === 'midi' || (s.kind === 'guitar' && midiRes.count)) {
+      s.ctx.close();
+      if (s.kind === 'guitar') {
+        // Keyboard statt Gitarre gespielt: Noten direkt übernehmen
+        st.chords = Analysis.chordsFromNotes(st.notes, Engine.bars(st));
+      }
+      cursor = s.fromBeat || 0;
+      changed(); syncUi();
+      toast(midiRes.count ? `🎹 ${midiRes.notes} Noten` + (midiRes.drums ? ` und ${midiRes.drums} Drum-Schläge` : '') + ' aufgenommen' : 'Keine MIDI-Noten empfangen.', 4000);
+      return;
+    }
     const sr = s.ctx.sampleRate;
     const from = s.t0 + s.latency;
     const parts = [];
@@ -292,10 +336,105 @@
     toast('⏱ Erkanntes Tempo: ' + bpm + ' BPM', 4000);
   }
 
+  // ---------- MIDI-Keyboard (z. B. M-Audio Keystation / Oxygen) ----------
+  let midiAccess = null, liveFx = null, liveFxKey = '';
+  const liveVoices = new Map();
+  function liveCtx() {
+    if (!previewCtx) previewCtx = Engine.newContext();
+    if (previewCtx.state === 'suspended') previewCtx.resume();
+    return previewCtx;
+  }
+  function liveOut() {
+    const ctx = liveCtx();
+    const key = JSON.stringify(st.guitar.fx) + st.bpm;
+    if (!liveFx || key !== liveFxKey) { liveFx = Sounds.buildFx(ctx, ctx.destination, st.guitar.fx, st.bpm); liveFxKey = key; }
+    return liveFx;
+  }
+  const isDrumMsg = (ch) => $('#midiTarget').value === 'drums' || ch === 9;
+  function midiNoteOn(ch, midi, vel, ts) {
+    const ctx = liveCtx(); const t = ctx.currentTime + 0.005;
+    const drum = isDrumMsg(ch);
+    if (drum) {
+      const id = FileIO.gmDrum(midi) || ['kick', 'snare', 'hihat', 'openhat', 'tom1', 'tom2', 'crash', 'ride', 'clap'][midi % 9];
+      Sounds.drum(ctx, ctx.destination, id, t, 0.4 + vel * 0.8, st.drums.kit);
+      captureMidi({ drum: true, id, midi, vel, ts });
+      return;
+    }
+    const g = ctx.createGain(); g.gain.value = 1;
+    if (editTarget === 'bass') { g.connect(ctx.destination); Sounds.bass(ctx, g, midi, t, 8, 0.4 + vel * 0.6, st.bass.sound); }
+    else { g.connect(liveOut()); Sounds.guitarNote(ctx, g, midi, t, 8, 0.4 + vel * 0.6, st.guitar.sound); }
+    const old = liveVoices.get(midi); if (old) old.g.gain.setTargetAtTime(0, t, 0.03);
+    liveVoices.set(midi, { g });
+    captureMidi({ drum: false, midi, vel, ts, on: true });
+  }
+  function midiNoteOff(ch, midi, ts) {
+    const v = liveVoices.get(midi);
+    if (v) { const ctx = liveCtx(); v.g.gain.setTargetAtTime(0, ctx.currentTime, 0.06); liveVoices.delete(midi); }
+    if (!isDrumMsg(ch)) captureMidi({ drum: false, midi, ts, on: false });
+  }
+  function onMidiMessage(e) {
+    const [st0, d1, d2] = e.data; const cmd = st0 & 0xf0, ch = st0 & 0x0f;
+    if (cmd === 0x90 && d2 > 0) midiNoteOn(ch, d1, d2 / 127, e.timeStamp);
+    else if (cmd === 0x80 || (cmd === 0x90 && d2 === 0)) midiNoteOff(ch, d1, e.timeStamp);
+  }
+  function bindMidiInputs() {
+    if (!midiAccess) return;
+    const names = [];
+    midiAccess.inputs.forEach((inp) => { inp.onmidimessage = onMidiMessage; names.push(inp.name); });
+    $('#midiStatus').textContent = names.length ? '✅ ' + names.join(', ') : 'kein Gerät angeschlossen';
+  }
+  async function setupMidi() {
+    if (!navigator.requestMIDIAccess) { $('#midiStatus').textContent = 'nicht verfügbar'; return; }
+    try {
+      midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+      bindMidiInputs();
+      midiAccess.onstatechange = (e) => {
+        bindMidiInputs();
+        if (e.port && e.port.type === 'input' && e.port.state === 'connected') toast('🎹 ' + e.port.name + ' verbunden');
+      };
+    } catch (e) { $('#midiStatus').textContent = 'Zugriff verweigert'; }
+  }
+  // MIDI während einer Aufnahme mitschreiben (Zeit in Sekunden der Aufnahme-Uhr)
+  function captureMidi(ev) {
+    const s = recSession; if (!s || !s.t0 || s.kind === 'voice') return;
+    const ots = s.ctx.getOutputTimestamp ? s.ctx.getOutputTimestamp() : null;
+    const ctxTime = ots && ots.performanceTime ? ots.contextTime + (ev.ts - ots.performanceTime) / 1000 : s.ctx.currentTime;
+    s.midi.push(Object.assign({}, ev, { time: ctxTime }));
+  }
+  function finishMidiCapture(s) {
+    const res = { count: 0, notes: 0, drums: 0 };
+    if (!s.midi || !s.midi.length) return res;
+    const spb = 60 / st.bpm;
+    const beatOf = (t) => (s.fromBeat || 0) + (t - s.t0 - s.outLatency) / spb;
+    const notes = [], hits = [], open = {};
+    s.midi.forEach((m) => {
+      const b = beatOf(m.time);
+      if (b < 0) return;
+      if (m.drum) { hits.push({ id: m.id, beat: Math.round(b * 8) / 8, vel: 0.5 + m.vel * 0.7 }); return; }
+      if (m.on) open[m.midi] = { midi: m.midi, start: b, vel: 0.4 + m.vel * 0.6 };
+      else if (open[m.midi]) { const o = open[m.midi]; o.dur = Math.max(0.125, b - o.start); notes.push(o); delete open[m.midi]; }
+    });
+    const endB = beatOf(s.ctx.currentTime);
+    Object.values(open).forEach((o) => { o.dur = Math.max(0.125, endB - o.start); notes.push(o); });
+    // leicht aufs 1/16-Raster ziehen
+    notes.forEach((n) => { n.id = Editor.newId(); n.start = Math.max(0, Math.round(n.start * 4) / 4); n.dur = Math.max(0.25, Math.round(n.dur * 4) / 4); });
+    if (notes.length) {
+      Editor.pushUndo();
+      if (editTarget === 'bass') { st.bassNotes = (s.kind === 'midi' ? st.bassNotes : []).concat(notes); st.bass.pattern = 'Eigene Noten'; }
+      else st.notes = (s.kind === 'midi' ? st.notes : []).concat(notes);
+    }
+    if (hits.length) {
+      if (st.drums.preset !== 'Eigene Noten') st.drumHits = s.kind === 'midi' ? Engine.drumEvents(st) : [];
+      st.drumHits = st.drumHits.concat(hits); st.drums.preset = 'Eigene Noten';
+    }
+    res.notes = notes.length; res.drums = hits.length; res.count = notes.length + hits.length;
+    return res;
+  }
+
   // ---------- Stimmgerät ----------
   async function startTuner() {
     let stream; try { stream = await getMic(); } catch (e) { toast('Kein Mikrofon.'); return; }
-    const ctx = new AudioContext(); const src = ctx.createMediaStreamSource(stream);
+    const ctx = Engine.newContext(); const src = inputNode(ctx, ctx.createMediaStreamSource(stream));
     const an = ctx.createAnalyser(); an.fftSize = 4096; src.connect(an);
     tuner = { ctx, stream, an };
     $('#tuner').classList.remove('hidden'); $('#btnTuner').classList.add('on'); $('#btnTuner').textContent = '🎸 Stimmgerät aus';
@@ -335,7 +474,7 @@
     const seq = $('#seq'); seq.innerHTML = '';
     Sounds.DRUM_ROWS.forEach((r) => {
       const l = document.createElement('div'); l.className = 'lbl'; l.textContent = '▸ ' + r.name; l.title = 'Probehören';
-      l.onclick = () => { if (!previewCtx) previewCtx = new AudioContext(); Sounds.drum(previewCtx, previewCtx.destination, r.id, previewCtx.currentTime + 0.01, 1, st.drums.kit); };
+      l.onclick = () => { if (!previewCtx) previewCtx = Engine.newContext(); Sounds.drum(previewCtx, previewCtx.destination, r.id, previewCtx.currentTime + 0.01, 1, st.drums.kit); };
       seq.appendChild(l);
       for (let s = 0; s < 16; s++) {
         const c = document.createElement('div');
@@ -500,7 +639,7 @@
   // ---------- Fertige Stimmen ----------
   let layerId = 1;
   function previewVoice(id) {
-    if (!previewCtx) previewCtx = new AudioContext();
+    if (!previewCtx) previewCtx = Engine.newContext();
     const v = Sounds.choirInfo(id);
     const chain = Sounds.choirChain(previewCtx, previewCtx.destination, id);
     const t = previewCtx.currentTime + 0.05;
@@ -608,7 +747,7 @@
       st.chords[bar] = b.dataset.clear ? null : { root: +b.dataset.r, suffix: b.dataset.s };
       pop.classList.add('hidden'); changed();
       if (st.chords[bar]) {
-        if (!previewCtx) previewCtx = new AudioContext();
+        if (!previewCtx) previewCtx = Engine.newContext();
         const c = st.chords[bar]; const base = 40 + ((c.root - 4 + 12) % 12);
         const ct = Analysis.CHORD_TYPES.find((t) => t.suffix === c.suffix);
         ct.iv.forEach((iv, k) => Sounds.guitarNote(previewCtx, previewCtx.destination, base + iv + (k > 2 ? 0 : 0), previewCtx.currentTime + 0.02 + k * 0.03, 0.8, 0.5, 'electric'));
@@ -924,6 +1063,7 @@
       <li><b>Aufnehmen:</b> roten Knopf drücken (oder Taste R), nach dem Einzählen losspielen, nochmal drücken zum Stoppen.</li>
       <li><b>Noten:</b> werden automatisch erkannt. Ziehen = verschieben, rechten Rand ziehen = Länge, Doppelklick = Note setzen/löschen, Pfeiltasten = verschieben, Strg+Z = rückgängig.</li>
       <li><b>MIDI &amp; Guitar Pro:</b> Menü ☰ → importieren, oder die Datei einfach ins Fenster ziehen. Oben „Gitarre | Bass“ schaltet um, welche Spur du bearbeitest. 🎼 Notenblatt zeigt alles als Noten + Tabs und speichert als Guitar Pro oder MIDI.</li>
+      <li><b>M-Audio:</b> Interface anschließen – es wird automatisch als Eingang und Ausgang gewählt. Gitarre an Eingang 2? Bei „Eingang“ umstellen. MIDI-Keyboards spielen sofort das Instrument aus dem Editor, Pads spielen Drums. „MIDI aufnehmen“ schreibt deine Tasten direkt als Noten.</li>
       <li><b>Tabs:</b> unter den Noten. Auf eine Zahl klicken = andere Saite.</li>
       <li><b>Band dazu:</b> links einen Style anklicken – oder bei Drums/Bass selbst bauen. Akkorde oben in der Akkordspur ändern.</li>
       <li><b>Tempo:</b> oben einstellen oder TAP im Takt klicken. Deine Aufnahme wird mitgestreckt.</li>
@@ -1014,6 +1154,19 @@
     $('#btnTuner').onclick = () => (tuner ? stopTuner() : startTuner());
     navigator.mediaDevices && navigator.mediaDevices.addEventListener && navigator.mediaDevices.addEventListener('devicechange', listMics);
     listMics();
+    $('#micSel').onchange = () => { localStorage.setItem('css-mic', $('#micSel').value); localStorage.setItem('css-mic-chosen', '1'); };
+    $('#outSel').onchange = () => {
+      localStorage.setItem('css-out', $('#outSel').value); localStorage.setItem('css-out-chosen', '1');
+      Engine.sinkId = $('#outSel').value;
+      if (previewCtx) { try { previewCtx.close(); } catch (e) {} previewCtx = null; liveFx = null; }
+      if (Engine.isPlaying()) startPlay(Engine.position());
+    };
+    $('#inChan').value = localStorage.getItem('css-inchan') || 'mix';
+    $('#inChan').onchange = () => localStorage.setItem('css-inchan', $('#inChan').value);
+    $('#latency').value = localStorage.getItem('css-latency') || 0; $('#latVal').textContent = $('#latency').value + ' ms';
+    $('#latency').oninput = () => { $('#latVal').textContent = $('#latency').value + ' ms'; localStorage.setItem('css-latency', $('#latency').value); };
+    $('#btnMidiRec').onclick = () => (recSession ? stopRecording() : startRecording('midi'));
+    setupMidi();
 
     // Editor-Werkzeuge
     $('#gridSel').onchange = () => Editor.setGrid(+$('#gridSel').value);
@@ -1074,5 +1227,5 @@
   }
 
   window.addEventListener('DOMContentLoaded', init);
-  window.__css = { get state() { return st; }, loadProject, serialize, importScoreFile, showSheet, setEditTarget, exportSong, Engine, analyzeRecording, setState: (s) => { st = s; syncUi(); changed(); } };
+  window.__css = { get state() { return st; }, loadProject, serialize, importScoreFile, showSheet, setEditTarget, midi: (d) => onMidiMessage({ data: d, timeStamp: performance.now() }), exportSong, Engine, analyzeRecording, setState: (s) => { st = s; syncUi(); changed(); } };
 })();
