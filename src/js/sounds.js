@@ -584,5 +584,86 @@
     return inp;
   };
 
+  // ---------------- Fertige Gesangsstimmen (Formant-Synthese) ----------------
+  const FORMANTS = {
+    m: { a: [730, 1090, 2440], o: [570, 840, 2410], u: [300, 870, 2240], e: [530, 1840, 2480], i: [270, 2290, 3010], mm: [250, 900, 2200] },
+    f: { a: [850, 1220, 2810], o: [590, 920, 2710], u: [370, 950, 2670], e: [610, 2330, 2990], i: [310, 2790, 3310], mm: [300, 1000, 2600] }
+  };
+  // center = mittlere Tonlage (MIDI), n = Anzahl Sänger, spread = Verstimmung in Cent
+  S.CHOIR = [
+    { id: 'aah',     name: 'Chor „Aah“',       icon: '👥', desc: 'großer gemischter Chor, warm und voll', vowel: 'a', sex: 'f', center: 62, n: 6, spread: 14, vib: [5.2, 18], attack: 0.25, release: 0.6, breath: 0.04, verb: 0.45, bass: true },
+    { id: 'ooh',     name: 'Chor „Ooh“',       icon: '🫧', desc: 'weich und rund, perfekt für Balladen', vowel: 'o', sex: 'f', center: 62, n: 6, spread: 12, vib: [5, 14], attack: 0.35, release: 0.7, breath: 0.05, verb: 0.5, bass: true },
+    { id: 'gospel',  name: 'Gospel-Chor',      icon: '🙌', desc: 'kraftvoll mit viel Seele', vowel: 'e', sex: 'f', center: 64, n: 7, spread: 18, vib: [5.8, 30], attack: 0.08, release: 0.4, breath: 0.03, verb: 0.35, bass: true, bright: 1.3 },
+    { id: 'angel',   name: 'Engelsstimmen',    icon: '👼', desc: 'hoch, hauchig und himmlisch', vowel: 'u', sex: 'f', center: 76, n: 5, spread: 10, vib: [4.6, 10], attack: 0.6, release: 1.2, breath: 0.12, verb: 0.75 },
+    { id: 'diva',    name: 'Sängerin „Laa“',   icon: '👩‍🎤', desc: 'eine Frauenstimme mit schönem Vibrato', vowel: 'a', sex: 'f', center: 69, n: 1, spread: 0, vib: [5.5, 35], attack: 0.07, release: 0.3, breath: 0.03, verb: 0.35, solo: true },
+    { id: 'tenor',   name: 'Sänger „Ooh“',     icon: '👨‍🎤', desc: 'warme Männerstimme', vowel: 'o', sex: 'm', center: 57, n: 1, spread: 0, vib: [5.2, 28], attack: 0.08, release: 0.35, breath: 0.03, verb: 0.35, solo: true },
+    { id: 'pop',     name: 'Pop-Backings „Oh“', icon: '🎤', desc: 'moderne Backgroundsängerinnen', vowel: 'o', sex: 'f', center: 67, n: 3, spread: 9, vib: [5.5, 12], attack: 0.05, release: 0.25, breath: 0.05, verb: 0.3 },
+    { id: 'bassvox', name: 'Bass-Chor „Doom“', icon: '🗿', desc: 'ganz tiefe Männerstimmen', vowel: 'u', sex: 'm', center: 43, n: 4, spread: 12, vib: [4.5, 10], attack: 0.15, release: 0.5, breath: 0.02, verb: 0.4 },
+    { id: 'monks',   name: 'Mönchs-Chor',      icon: '🕯️', desc: 'mystisch wie in einer Kathedrale', vowel: 'u', sex: 'm', center: 50, n: 5, spread: 8, vib: [0, 0], attack: 0.4, release: 1.0, breath: 0.03, verb: 0.85 },
+    { id: 'kids',    name: 'Kinderchor',       icon: '🧒', desc: 'hell und fröhlich', vowel: 'i', sex: 'f', center: 72, n: 6, spread: 20, vib: [5.8, 16], attack: 0.1, release: 0.4, breath: 0.06, verb: 0.4 },
+    { id: 'hum',     name: 'Summen „Mmm“',     icon: '😌', desc: 'geschlossener Mund, ganz sanft', vowel: 'mm', sex: 'f', center: 60, n: 5, spread: 10, vib: [4.8, 10], attack: 0.3, release: 0.6, breath: 0.01, verb: 0.4, dark: true },
+    { id: 'stadium', name: 'Stadion-Chor',     icon: '🏟️', desc: 'tausend Fans singen mit „Oh-oh“', vowel: 'o', sex: 'm', center: 57, n: 8, spread: 35, vib: [5, 20], attack: 0.12, release: 0.5, breath: 0.1, verb: 0.6, bass: true, crowd: true },
+    { id: 'robo',    name: 'Robo-Chor',        icon: '🤖', desc: 'Vocoder-Sound wie im Elektro', vowel: 'a', sex: 'm', center: 60, n: 3, spread: 6, vib: [0, 0], attack: 0.02, release: 0.15, breath: 0, verb: 0.3, wave: 'square' }
+  ];
+  S.choirInfo = (id) => S.CHOIR.find((c) => c.id === id) || S.CHOIR[0];
+
+  // eine gesungene Note (mehrere Sänger)
+  S.sing = function (ctx, out, voiceId, midi, t, dur, vel) {
+    const v = S.choirInfo(voiceId);
+    const f0 = 440 * Math.pow(2, (midi - 69) / 12);
+    const len = Math.max(0.12, dur);
+    const end = t + len + v.release + 0.1;
+    const fm = FORMANTS[v.sex][v.vowel];
+    const src = ctx.createGain(); src.gain.value = 1 / Math.sqrt(v.n);
+    // Formantfilter
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.linearRampToValueAtTime(0.5 * vel, t + v.attack);
+    env.gain.setValueAtTime(0.5 * vel, t + Math.max(v.attack, len));
+    env.gain.setTargetAtTime(0.0001, t + Math.max(v.attack, len), v.release / 3);
+    env.connect(out);
+    const gains = v.dark ? [1, 0.15, 0.04] : [1, 0.5 * (v.bright || 1), 0.28 * (v.bright || 1)];
+    const bws = [80, 100, 140];
+    fm.forEach((f, i) => {
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = f / bws[i];
+      const g = ctx.createGain(); g.gain.value = gains[i] * 6;
+      src.connect(bp); bp.connect(g); g.connect(env);
+    });
+    const body = ctx.createBiquadFilter(); body.type = 'lowpass'; body.frequency.value = v.dark ? 400 : 700;
+    const bg = ctx.createGain(); bg.gain.value = 0.35; src.connect(body); body.connect(bg); bg.connect(env);
+    // Vibrato (setzt langsam ein)
+    let vibG = null;
+    if (v.vib[1] > 0) {
+      const lf = ctx.createOscillator(); lf.frequency.value = v.vib[0] * (0.95 + Math.random() * 0.1);
+      vibG = ctx.createGain(); vibG.gain.setValueAtTime(0, t); vibG.gain.linearRampToValueAtTime(v.vib[1], t + Math.min(0.6, len * 0.6 + 0.05));
+      lf.connect(vibG); lf.start(t); lf.stop(end);
+    }
+    for (let k = 0; k < v.n; k++) {
+      const o = ctx.createOscillator(); o.type = v.wave || 'sawtooth'; o.frequency.value = f0;
+      o.detune.value = v.n > 1 ? (Math.random() * 2 - 1) * v.spread : 0;
+      if (vibG) vibG.connect(o.detune);
+      const st0 = t + (v.n > 1 ? Math.random() * 0.03 : 0);
+      o.connect(src); o.start(st0); o.stop(end);
+    }
+    if (v.breath > 0) {
+      const ng = ctx.createGain(); ng.gain.value = v.breath * 3; ng.connect(src);
+      noise(ctx, t, end - t, ng);
+    }
+  };
+
+  // Hall/Chorus für eine Stimmen-Ebene
+  S.choirChain = function (ctx, out, voiceId) {
+    const v = S.choirInfo(voiceId);
+    const inp = ctx.createGain();
+    const c = ctx.createConvolver(); c.buffer = impulse(ctx, 2.4 + v.verb * 2, 2.4);
+    const w = ctx.createGain(); w.gain.value = v.verb; const dry = ctx.createGain(); dry.gain.value = 1 - v.verb * 0.35;
+    inp.connect(dry); dry.connect(out); inp.connect(c); c.connect(w); w.connect(out);
+    return inp;
+  };
+  S.crowd = function (ctx, out, t, dur) {
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 0.4;
+    const g = ctx.createGain(); g.gain.value = 0.06; bp.connect(g); g.connect(out); noise(ctx, t, dur, bp);
+  };
+
   window.Sounds = S;
 })();

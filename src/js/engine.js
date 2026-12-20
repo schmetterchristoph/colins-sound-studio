@@ -15,6 +15,7 @@
       notes: [],
       chords: [],
       tracks: [],
+      choir: [],
       drums: { preset: 'Rock Beat', kit: 'rock', pattern: Patterns.patternFromPreset('Rock Beat'), fillEvery: 4, crashEvery: 4 },
       bass: { pattern: 'Achtel Rock', sound: 'finger', octave: 0 },
       guitar: { sound: 'electric', preset: 'Hard Rock', fx, fxOnRec: true },
@@ -177,9 +178,9 @@
     }
 
     // --- Gitarre: Aufnahme + Noten ---
-    const fxRec = st.guitar.fxOnRec ? Sounds.buildFx(ctx, recBus, st.guitar.fx, st.bpm) : recBus;
     const rb = E.stretched(st);
     if (rb) {
+      const fxRec = st.guitar.fxOnRec ? Sounds.buildFx(ctx, recBus, st.guitar.fx, st.bpm) : recBus;
       const startBeat = st.rec.offset;
       const src = ctx.createBufferSource(); src.buffer = rb; src.connect(fxRec);
       if (fromBeat <= startBeat) src.start(T(startBeat));
@@ -211,6 +212,48 @@
           if (off < buf.duration) src.start(T(fromBeat), off);
         }
       });
+    });
+
+    // --- Fertige Gesangsstimmen ---
+    (st.choir || []).forEach((layer) => {
+      const v = Sounds.choirInfo(layer.voice);
+      const cb = bus(layer);
+      const chain = Sounds.choirChain(ctx, cb, layer.voice);
+      const center = v.center + (layer.octave || 0) * 12;
+      const vel = 0.8;
+      if (layer.mode === 'melody') {
+        if (!st.notes.length) return;
+        const avg = st.notes.reduce((a, n) => a + n.midi, 0) / st.notes.length;
+        const shift = Math.round((center - avg) / 12) * 12;
+        st.notes.forEach((n) => {
+          if (n.start + n.dur <= fromBeat) return;
+          const s0 = Math.max(n.start, fromBeat);
+          Sounds.sing(ctx, chain, layer.voice, n.midi + shift, T(s0), (n.start + n.dur - s0) * spb, vel);
+        });
+        return;
+      }
+      const hits = { chords: [[0, 4]], halves: [[0, 2], [2, 2]], beats: [[0, 0.85], [1, 0.85], [2, 0.85], [3, 0.85]], offbeat: [[1, 0.9], [3, 0.9]] }[layer.mode] || [[0, 4]];
+      for (let bar = 0; bar < bars; bar++) {
+        const c = chordFor(st, bar); if (!c) continue;
+        const ct = Analysis.CHORD_TYPES.find((x) => x.suffix === c.suffix) || Analysis.CHORD_TYPES[0];
+        // Akkordtöne möglichst nah an die Stimmlage legen
+        let pitches = ct.iv.slice(0, v.solo ? 1 : 3).map((iv) => {
+          let m = c.root + iv; while (m < center - 6) m += 12; while (m >= center + 6) m -= 12; return m;
+        });
+        if (v.solo) {
+          // Solostimme: singt Grundton und wechselt in "halves" zur Terz/Quinte
+          pitches = [pitches[0]];
+        }
+        if (v.bass && !v.solo) { let b = c.root; while (b > center - 12) b -= 12; while (b < center - 24) b += 12; pitches.push(b); }
+        hits.forEach(([beatOff, len], hi) => {
+          const beat = bar * 4 + beatOff;
+          if (beat + len <= fromBeat) return;
+          const s0 = Math.max(beat, fromBeat);
+          const ps = v.solo && hi % 2 === 1 ? [pitches[0] + (ct.iv[1] || 7)] : pitches;
+          ps.forEach((m) => Sounds.sing(ctx, chain, layer.voice, m, T(s0), (beat + len - s0) * spb * 0.97, vel / Math.sqrt(ps.length)));
+        });
+      }
+      if (v.crowd) Sounds.crowd(ctx, chain, T(fromBeat), (endBeat - fromBeat) * spb);
     });
 
     // --- Metronom (nur live) ---

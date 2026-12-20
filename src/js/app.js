@@ -485,6 +485,64 @@
     return out;
   }
 
+  // ---------- Fertige Stimmen ----------
+  let layerId = 1;
+  function previewVoice(id) {
+    if (!previewCtx) previewCtx = new AudioContext();
+    const v = Sounds.choirInfo(id);
+    const chain = Sounds.choirChain(previewCtx, previewCtx.destination, id);
+    const t = previewCtx.currentTime + 0.05;
+    // kleine Akkordfolge: C – G – Am – F (bzw. Melodie für Solostimmen)
+    const prog = [[0, 4, 7], [7, 11, 14], [9, 12, 16], [5, 9, 12]];
+    prog.forEach((ch, i) => {
+      const notes = v.solo ? [ch[0], ch[1]] : ch;
+      notes.forEach((iv, k) => {
+        let m = iv; while (m < v.center - 6) m += 12; while (m >= v.center + 6) m -= 12;
+        if (v.solo) Sounds.sing(previewCtx, chain, id, m, t + i * 0.9 + k * 0.45, 0.42, 0.8);
+        else Sounds.sing(previewCtx, chain, id, m, t + i * 0.9, 0.85, 0.8 / Math.sqrt(notes.length));
+      });
+    });
+  }
+  function buildChoir() {
+    const gal = $('#choirGallery'); gal.innerHTML = '';
+    Sounds.CHOIR.forEach((v) => {
+      const d = document.createElement('div');
+      d.className = 'vcard' + (st.choir.some((l) => l.voice === v.id) ? ' used' : '');
+      d.innerHTML = `<span class="ic">${v.icon}</span><span class="tx">${v.name}<small title="${v.desc}">${v.desc}</small></span><button class="pv" title="Probehören">▶</button><button class="add" title="Zum Song hinzufügen">＋</button>`;
+      d.querySelector('.pv').onclick = () => previewVoice(v.id);
+      d.querySelector('.add').onclick = () => {
+        const mode = v.solo ? 'halves' : 'chords';
+        st.choir.push({ id: layerId++, voice: v.id, mode, octave: 0, vol: 0.7, on: true });
+        if (!st.chords.some(Boolean) && !st.notes.length) { st.chords = [{ root: 4, suffix: 'm' }]; toast('Noch keine Akkorde – die Stimme singt erstmal Em. Ändern in der Akkordspur.', 4500); }
+        else toast(v.icon + ' ' + v.name + ' singt jetzt mit');
+        buildChoir(); buildMixer(); changed();
+      };
+      gal.appendChild(d);
+    });
+    const box = $('#choirLayers'); box.innerHTML = '';
+    st.choir.forEach((l) => {
+      const v = Sounds.choirInfo(l.voice);
+      const d = document.createElement('div'); d.className = 'clayer';
+      d.innerHTML = `<span class="nm">${v.icon} ${v.name}</span>
+        <select class="md">${Object.entries(Patterns.CHOIR_MODES).map(([k, m]) => `<option value="${k}" ${k === l.mode ? 'selected' : ''}>${m.name}</option>`).join('')}</select>
+        <select class="oc"><option value="-1">tiefer</option><option value="0">normal</option><option value="1">höher</option></select>
+        <input type="range" min="0" max="1.5" step="0.01" value="${l.vol}" title="Lautstärke">
+        <button class="mini mute ${l.on ? '' : 'off'}">${l.on ? 'AN' : 'STUMM'}</button>
+        <button class="mini del" title="Entfernen">🗑</button>`;
+      d.querySelector('.oc').value = String(l.octave || 0);
+      d.querySelector('.md').onchange = (e) => {
+        l.mode = e.target.value;
+        if (l.mode === 'melody' && !st.notes.length) toast('Es gibt noch keine Noten zum Mitsingen.');
+        changed();
+      };
+      d.querySelector('.oc').onchange = (e) => { l.octave = +e.target.value; changed(); };
+      d.querySelector('input').onchange = (e) => { l.vol = +e.target.value; buildMixer(); changed(); };
+      d.querySelector('.mute').onclick = () => { l.on = !l.on; buildChoir(); buildMixer(); changed(); };
+      d.querySelector('.del').onclick = () => { st.choir = st.choir.filter((x) => x !== l); buildChoir(); buildMixer(); changed(); };
+      box.appendChild(d);
+    });
+  }
+
   // ---------- Mixer ----------
   function buildMixer() {
     const chans = [['rec', '🎸 Gitarre (Aufnahme)'], ['synth', '🎼 Noten-Instrument'], ['drums', '🥁 Drums'], ['bass', '🎸 Bass']];
@@ -495,6 +553,14 @@
       d.innerHTML = `<div class="cname">${name}</div><input type="range" min="0" max="1.2" step="0.01" value="${m.vol}"><button class="mute ${m.on ? '' : 'off'}">${m.on ? 'AN' : 'STUMM'}</button>`;
       d.querySelector('input').onchange = (e) => { m.vol = +e.target.value; changed(); };
       d.querySelector('.mute').onclick = (e) => { m.on = !m.on; e.target.classList.toggle('off', !m.on); e.target.textContent = m.on ? 'AN' : 'STUMM'; changed(); };
+      box.appendChild(d);
+    });
+    (st.choir || []).forEach((l) => {
+      const v = Sounds.choirInfo(l.voice);
+      const d = document.createElement('div'); d.className = 'ch';
+      d.innerHTML = `<div class="cname">${v.icon} ${v.name}</div><input type="range" min="0" max="1.5" step="0.01" value="${l.vol}"><button class="mute ${l.on ? '' : 'off'}">${l.on ? 'AN' : 'STUMM'}</button>`;
+      d.querySelector('input').onchange = (e) => { l.vol = +e.target.value; buildChoir(); changed(); };
+      d.querySelector('.mute').onclick = () => { l.on = !l.on; buildChoir(); buildMixer(); changed(); };
       box.appendChild(d);
     });
     st.tracks.forEach((tr) => {
@@ -643,6 +709,7 @@
       const ctx = new OfflineAudioContext(1, 1, 44100);
       next.rec.buffer = await ctx.decodeAudioData(fromB64(wav)); next.rec.buffer._id = bufId++;
     }
+    next.choir = (s.choir || []).map((l) => Object.assign({}, l, { id: layerId++ }));
     next.tracks = [];
     for (const t of s.tracks || []) {
       const b = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(fromB64(t.wav)); b._id = bufId++;
@@ -688,13 +755,16 @@
   // ---------- Updates ----------
   function setupUpdates() {
     if (!api) return;
-    let available = null;
+    let available = null, ready = null;
     api.onUpdate((s) => {
-      if (s.state === 'available') { available = s.version; $('#btnUpdate').classList.add('has-update'); $('#btnUpdate').textContent = '⬇ Update ' + s.version; if (updateBox()) showUpdate(s); }
+      if (s.state === 'available') { available = s.version; $('#btnUpdate').classList.add('has-update'); $('#btnUpdate').textContent = '⬇ lädt ' + s.version; if (updateBox()) showUpdate({ state: 'downloading', percent: 0 }); }
+      else if (s.state === 'downloading') { $('#btnUpdate').textContent = '⬇ ' + s.percent + '%'; if (updateBox()) showUpdate(s); }
+      else if (s.state === 'ready') { ready = s.version; $('#btnUpdate').classList.add('has-update'); $('#btnUpdate').textContent = '🔄 Neu starten'; toast('✅ Update ' + s.version + ' ist bereit – klick auf „Neu starten“ (oder es installiert sich beim Schließen)', 6000); if (updateBox()) showUpdate(s); }
       else if (updateBox()) showUpdate(s);
     });
     $('#btnUpdate').onclick = async () => {
-      if (available) return showUpdate({ state: 'available', version: available });
+      if (ready) return showUpdate({ state: 'ready', version: ready });
+      if (available) return showUpdate({ state: 'downloading', percent: 0 });
       showUpdate({ state: 'checking' });
       const r = await api.checkUpdate();
       if (r.state === 'dev') showUpdate({ state: 'dev' });
@@ -711,13 +781,12 @@
     if (s.state === 'error') body = `<p>Update-Suche hat nicht geklappt:</p><div class="path">${escapeHtml(s.message || '')}</div>`;
     if (s.state === 'available') body = `<p>Neue Version <b>${s.version}</b> ist da! (Du hast ${info.version})</p><div class="modal-actions"><button class="btn primary" id="updGo">⬇ Jetzt installieren</button></div>`;
     if (s.state === 'downloading') body = `<p>Lade Update … ${s.percent}%</p><div class="progress"><div style="width:${s.percent}%"></div></div>`;
-    if (s.state === 'ready') body = `<p>Update ${s.version} ist geladen. Die App startet jetzt neu.</p><div class="modal-actions"><button class="btn primary" id="updInstall">🔄 Neu starten &amp; installieren</button></div>`;
+    if (s.state === 'ready') body = `<p>Update ${s.version} ist geladen. Speichere dein Projekt, dann installiert es sich mit einem Klick von selbst und die App startet neu.</p><div class="modal-actions"><button class="btn primary" id="updInstall">🔄 Neu starten &amp; installieren</button></div>`;
     const box = modal(`<h3>Update</h3><p style="margin-top:-6px">Installierte Version: ${info.version}</p>${body}<div class="modal-actions"><button class="btn" id="updClose">Schließen</button></div>`);
     box.dataset.kind = 'update';
     box.querySelector('#updClose').onclick = () => { box.dataset.kind = ''; closeModal(); };
     const go = box.querySelector('#updGo'); if (go) go.onclick = () => { showUpdate({ state: 'downloading', percent: 0 }); api.downloadUpdate(); };
     const ins = box.querySelector('#updInstall'); if (ins) ins.onclick = () => api.installUpdate();
-    if (s.state === 'ready') setTimeout(() => { if (updateBox()) api.installUpdate(); }, 4000);
   }
 
   function showHelp() {
@@ -728,7 +797,8 @@
       <li><b>Tabs:</b> unter den Noten. Auf eine Zahl klicken = andere Saite.</li>
       <li><b>Band dazu:</b> links einen Style anklicken – oder bei Drums/Bass selbst bauen. Akkorde oben in der Akkordspur ändern.</li>
       <li><b>Tempo:</b> oben einstellen oder TAP im Takt klicken. Deine Aufnahme wird mitgestreckt.</li>
-      <li><b>Stimmen:</b> Tab „Stimmen“: Kopfhörer auf, „Stimme aufnehmen“ und zum Song singen. Jede Stimme bekommt ihren eigenen Effekt: Chor, Harmonie, Roboter, Monster, Mickey, Radio …</li>
+      <li><b>Fertige Stimmen:</b> Tab „Stimmen“: Chor, Gospel, Engel, Sängerin … mit ▶ anhören und mit ＋ zum Song legen. Sie singen die Akkorde oder deine Melodie.</li>
+      <li><b>Eigener Gesang:</b> Tab „Gesang aufnehmen“: Kopfhörer auf, „Stimme aufnehmen“ und zum Song singen. Jede Stimme bekommt ihren eigenen Effekt: Chor, Harmonie, Roboter, Monster, Mickey, Radio …</li>
       <li><b>Sound:</b> Tab „Gitarren-Sound": Preset wählen oder Pedale an/aus treten.</li>
       <li><b>Fertig:</b> 🔥 MP3 SPEICHERN – danach direkt per Mail oder WhatsApp teilen.</li>
       <li><b>Tasten:</b> Leertaste = Play/Pause, R = Aufnahme, Pos1 = Anfang, Entf = Note löschen.</li>
@@ -745,7 +815,7 @@
     $('#guitarSound').value = st.guitar.sound; $('#fxOnRec').checked = st.guitar.fxOnRec;
     $('#btnMetro').classList.toggle('on', !!st.metronome);
     $$('[data-x]').forEach((i) => (i.checked = !!st.extras[i.dataset.x]));
-    buildSeq(); buildPedals(); markPreset(st.guitar.preset); buildVoices(); buildMixer(); renderBassPreview();
+    buildSeq(); buildPedals(); markPreset(st.guitar.preset); buildVoices(); buildChoir(); buildMixer(); renderBassPreview();
   }
 
   // ---------- Start ----------

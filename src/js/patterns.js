@@ -93,6 +93,15 @@
     { name: 'Trap', icon: '🔊', bpm: 140, drums: 'Trap', kit: 'e808', bass: 'Halbe Noten', bassSound: 'sub', guitar: 'Clean', swing: 0 }
   ];
 
+  // Wie die fertigen Stimmen singen
+  P.CHOIR_MODES = {
+    chords:  { name: 'Akkorde halten', desc: 'ein langer Akkord pro Takt' },
+    halves:  { name: 'Halbe Noten', desc: 'zwei Akkorde pro Takt' },
+    beats:   { name: 'Im Takt (Viertel)', desc: 'rhythmisch auf jeden Schlag' },
+    offbeat: { name: 'Antworten (2 und 4)', desc: 'singt zwischen den Schlägen' },
+    melody:  { name: 'Melodie mitsingen', desc: 'singt deine Noten' }
+  };
+
   P.THEMES = [
     { id: 'fire', name: 'Feuer' },
     { id: 'neon', name: 'Neon Metal' },

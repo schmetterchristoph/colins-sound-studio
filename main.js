@@ -129,7 +129,7 @@ function setupUpdater() {
     autoUpdater = null;
     return;
   }
-  autoUpdater.autoDownload = false;
+  autoUpdater.autoDownload = true; // Updates laden still im Hintergrund
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.on('checking-for-update', () => send('update:status', { state: 'checking' }));
   autoUpdater.on('update-available', (info) => send('update:status', { state: 'available', version: info.version, notes: info.releaseNotes || '' }));
@@ -158,6 +158,6 @@ ipcMain.handle('update:download', async () => {
 });
 
 ipcMain.handle('update:install', () => {
-  if (autoUpdater) setImmediate(() => autoUpdater.quitAndInstall(false, true));
+  if (autoUpdater) setImmediate(() => autoUpdater.quitAndInstall(true, true)); // still installieren, danach neu starten
   return true;
 });
