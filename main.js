@@ -97,6 +97,32 @@ ipcMain.handle('file:openAudio', async () => {
   return { name: path.basename(res.filePaths[0]), data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) };
 });
 
+ipcMain.handle('file:openScore', async () => {
+  const res = await dialog.showOpenDialog(win, {
+    title: 'MIDI oder Guitar Pro importieren',
+    filters: [
+      { name: 'Noten (MIDI, Guitar Pro, MusicXML)', extensions: ['mid', 'midi', 'kar', 'gp', 'gp3', 'gp4', 'gp5', 'gpx', 'musicxml', 'xml', 'mxl'] },
+      { name: 'Alle Dateien', extensions: ['*'] }
+    ],
+    properties: ['openFile']
+  });
+  if (res.canceled || !res.filePaths[0]) return null;
+  const buf = fs.readFileSync(res.filePaths[0]);
+  return { name: path.basename(res.filePaths[0]), data: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) };
+});
+
+ipcMain.handle('file:saveBytes', async (_e, { name, ext, label, data }) => {
+  const safe = String(name || 'Mein Song').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'Mein Song';
+  const res = await dialog.showSaveDialog(win, {
+    title: label + ' speichern',
+    defaultPath: path.join(songsFolder(), safe + '.' + ext),
+    filters: [{ name: label, extensions: [ext] }]
+  });
+  if (res.canceled || !res.filePath) return null;
+  fs.writeFileSync(res.filePath, Buffer.from(data));
+  return res.filePath;
+});
+
 // ---------- Teilen ----------
 ipcMain.handle('share:showInFolder', (_e, p) => { shell.showItemInFolder(p); return true; });
 

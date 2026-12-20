@@ -19,6 +19,7 @@ Gitarre ins Mikrofon spielen – das Studio hört zu, schreibt **Noten und Tabs*
 | 🤘 Band-Styles | Hard Rock, Metal, Punk, Blues, Rock'n'Roll, Grunge, Funk, Disco, Reggae, Surf, Ballade, Trap – ein Klick stellt alles ein |
 | ⏱ Tempo | 40–260 BPM, TAP-Tempo, Metronom; die Aufnahme wird ohne Tonhöhenänderung mitgestreckt |
 | 💥 Extras | Einzähler, Crash zum Start, Schlussschlag, Applaus, Vinyl-Knistern, Fade-Out |
+| 📥 MIDI & Guitar Pro | Import von .mid, .gp3/.gp4/.gp5, .gpx, .gp (GP7/8) und MusicXML: Spuren für Gitarre, Bass und Schlagzeug wählen, auch per Drag & Drop. Gitarre und Bass im Editor bearbeiten, Notenblatt mit Noten + Tabs, Export als Guitar Pro (.gp) und MIDI |
 | 💾 Export | MP3 (192 kbit/s) oder WAV, Projekt speichern/öffnen (.colin), Audiodatei laden |
 | 📤 Teilen | Per E-Mail, WhatsApp, Datei kopieren (Strg+V überall einfügen), Ordner öffnen |
 | 🎨 Optik | 6 Themes: Feuer, Neon Metal, Blutrot, Vintage Amp, Chrom & Blitz, Toxic Grün |
@@ -46,4 +47,4 @@ npm start        # App starten
 npm run dist     # Windows-EXE lokal bauen (dist/)
 ```
 
-Technik: Electron, Web Audio API, lamejs (MP3), electron-updater. Schriften: Metal Mania & Oswald (SIL Open Font License).
+Technik: Electron, Web Audio API, lamejs (MP3), alphaTab (Guitar Pro lesen/schreiben, Notenblatt; MPL-2.0), electron-updater. Schriften: Metal Mania & Oswald (SIL Open Font License).

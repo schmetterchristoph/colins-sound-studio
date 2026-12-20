@@ -16,6 +16,8 @@
       chords: [],
       tracks: [],
       choir: [],
+      bassNotes: [],
+      drumHits: [],
       drums: { preset: 'Rock Beat', kit: 'rock', pattern: Patterns.patternFromPreset('Rock Beat'), fillEvery: 4, crashEvery: 4 },
       bass: { pattern: 'Achtel Rock', sound: 'finger', octave: 0 },
       guitar: { sound: 'electric', preset: 'Hard Rock', fx, fxOnRec: true },
@@ -47,6 +49,10 @@
   E.contentBeats = function (st) {
     let b = E.recBeats(st);
     st.notes.forEach((n) => { b = Math.max(b, n.start + n.dur); });
+    const raw = st.__raw || st;
+    (raw.bassNotes || []).forEach((n) => { b = Math.max(b, n.start + n.dur); });
+    (raw.drumHits || []).forEach((h) => { b = Math.max(b, h.beat + 0.25); });
+    if (raw !== st) raw.notes.forEach((n) => { b = Math.max(b, n.start + n.dur); });
     (st.tracks || []).forEach((t) => { if (t.buffer) b = Math.max(b, t.offset + (t.buffer.duration * t.bpm) / 60); });
     return b;
   };
@@ -99,6 +105,57 @@
   }
   E.chordFor = chordFor;
 
+  // Drum-Schläge in Beats (aus Muster oder aus importierter Datei)
+  E.drumEvents = function (st) {
+    const out = [];
+    const bars = E.bars(st);
+    if (st.drums.preset === 'Eigene Noten' && st.drumHits && st.drumHits.length) {
+      st.drumHits.forEach((h) => { if (h.beat < bars * 4) out.push(h); });
+      return out;
+    }
+    const pat = st.drums.pattern;
+    const swingB = (step) => (step % 4 === 2 ? st.swing / 6 : step % 2 === 1 ? st.swing / 12 : 0);
+    for (let bar = 0; bar < bars; bar++) {
+      const fill = st.drums.fillEvery > 0 && (bar + 1) % st.drums.fillEvery === 0 && bar < bars - 1;
+      for (let step = 0; step < 16; step++) {
+        const beat = bar * 4 + step / 4 + swingB(step);
+        if (fill && step >= 12) {
+          out.push({ id: ['snare', 'snare', 'tom1', 'tom2'][step - 12], beat, vel: 1 });
+          if (step === 12) out.push({ id: 'kick', beat, vel: 1 });
+          continue;
+        }
+        Sounds.DRUM_ROWS.forEach((r) => {
+          let v = pat[r.id] && pat[r.id][step];
+          if (r.id === 'crash' && step === 0) {
+            const phrase = st.drums.crashEvery > 0 && bar % st.drums.crashEvery === 0;
+            if (bar === 0) v = st.extras.crashStart ? 2 : 0;
+            else if (phrase) v = Math.max(v || 0, 2);
+            else v = 0;
+          }
+          if (v) out.push({ id: r.id, beat, vel: v === 2 ? 1.15 : 0.8 });
+        });
+      }
+    }
+    return out;
+  };
+
+  // Bass-Noten in Beats (aus Basslinie + Akkorden oder aus importierter Datei)
+  E.bassEvents = function (st) {
+    const bars = E.bars(st);
+    if (st.bass.pattern === 'Eigene Noten') return (st.bassNotes || []).filter((n) => n.start < bars * 4).map((n) => Object.assign({}, n, { midi: n.midi + st.bass.octave * 12 }));
+    const out = [];
+    const bp = Patterns.BASS[st.bass.pattern] || [];
+    const swingB = (step) => (step % 4 === 2 ? st.swing / 6 : step % 2 === 1 ? st.swing / 12 : 0);
+    for (let bar = 0; bar < bars; bar++) {
+      const c = chordFor(st, bar);
+      if (!c) continue;
+      const root = 28 + ((c.root - 4 + 12) % 12) + st.bass.octave * 12;
+      const minor = Analysis.chordIsMinor(c);
+      bp.forEach(([step, iv, len]) => out.push({ midi: root + Patterns.interval(iv, minor), start: bar * 4 + step / 4 + swingB(step), dur: (len / 4) * 0.92, vel: 0.9 }));
+    }
+    return out;
+  };
+
   // Plant den ganzen Song in einem AudioContext ein
   E.schedule = function (ctx, dest, st, fromBeat, opts) {
     opts = opts || {};
@@ -128,51 +185,22 @@
     }
 
     // --- Drums ---
-    const pat = st.drums.pattern;
-    const swingOff = (step) => (step % 4 === 2 ? st.swing * spb / 6 : step % 2 === 1 ? st.swing * spb / 12 : 0);
-    for (let bar = 0; bar < bars; bar++) {
-      const fill = st.drums.fillEvery > 0 && (bar + 1) % st.drums.fillEvery === 0 && bar < bars - 1;
-      for (let step = 0; step < 16; step++) {
-        const beat = bar * 4 + step / 4;
-        if (beat < fromBeat - 0.001) continue;
-        const t = T(beat) + swingOff(step);
-        if (fill && step >= 12) {
-          const fillSeq = ['snare', 'snare', 'tom1', 'tom2'];
-          Sounds.drum(ctx, drumBus, fillSeq[step - 12], t, 1, st.drums.kit);
-          if (step === 12) Sounds.drum(ctx, drumBus, 'kick', t, 1, st.drums.kit);
-          continue;
-        }
-        Sounds.DRUM_ROWS.forEach((r) => {
-          let v = pat[r.id] && pat[r.id][step];
-          if (r.id === 'crash' && step === 0) {
-            const phrase = st.drums.crashEvery > 0 && bar % st.drums.crashEvery === 0;
-            if (bar === 0) v = st.extras.crashStart ? 2 : 0;
-            else if (phrase) v = Math.max(v || 0, 2);
-            else v = 0;
-          }
-          if (v) Sounds.drum(ctx, drumBus, r.id, t, v === 2 ? 1.15 : 0.8, st.drums.kit);
-        });
-      }
-    }
+    E.drumEvents(st).forEach((h) => {
+      if (h.beat < fromBeat - 0.001) return;
+      Sounds.drum(ctx, drumBus, h.id, T(h.beat), h.vel, st.drums.kit);
+    });
     if (st.extras.ending && endBeat >= fromBeat) {
       Sounds.drum(ctx, drumBus, 'crash', T(endBeat), 1.2, st.drums.kit);
       Sounds.drum(ctx, drumBus, 'kick', T(endBeat), 1.2, st.drums.kit);
     }
 
     // --- Bass ---
-    const bp = Patterns.BASS[st.bass.pattern] || [];
-    for (let bar = 0; bar < bars; bar++) {
-      const c = chordFor(st, bar);
-      if (!c) continue;
-      const root = 28 + ((c.root - 4 + 12) % 12) + st.bass.octave * 12;
-      const minor = Analysis.chordIsMinor(c);
-      bp.forEach(([step, iv, len]) => {
-        const beat = bar * 4 + step / 4;
-        if (beat < fromBeat - 0.001) return;
-        Sounds.bass(ctx, bassBus, root + Patterns.interval(iv, minor), T(beat) + swingOff(step), (len / 4) * spb * 0.92, 0.9, st.bass.sound);
-      });
-    }
-    if (st.extras.ending && bp.length && endBeat >= fromBeat) {
+    const bassEv = E.bassEvents(st);
+    bassEv.forEach((n) => {
+      if (n.start < fromBeat - 0.001) return;
+      Sounds.bass(ctx, bassBus, n.midi, T(n.start), n.dur * spb, n.vel || 0.9, st.bass.sound);
+    });
+    if (st.extras.ending && bassEv.length && st.bass.pattern !== 'Eigene Noten' && endBeat >= fromBeat) {
       const c = chordFor(st, bars - 1);
       if (c) Sounds.bass(ctx, bassBus, 28 + ((c.root - 4 + 12) % 12) + st.bass.octave * 12, T(endBeat), 1.8, 1, st.bass.sound);
     }

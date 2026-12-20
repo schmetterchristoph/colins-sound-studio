@@ -10,6 +10,8 @@
   // Standard-Stimmung E A D G H E (tiefste zuerst)
   A.TUNING = [40, 45, 50, 55, 59, 64];
   A.STRING_NAMES = ['E', 'A', 'D', 'G', 'H', 'e'];
+  A.BASS_TUNING = [28, 33, 38, 43];
+  A.BASS_STRING_NAMES = ['E', 'A', 'D', 'G'];
 
   // ---------- YIN ----------
   A.yin = function (buf, start, W, sr, minF, maxF, scratch) {
@@ -275,18 +277,19 @@
   };
 
   // ---------- Tabulatur ----------
-  A.positions = function (midi) {
+  A.positions = function (midi, tuning) {
+    tuning = tuning || A.TUNING;
     const res = [];
-    for (let s = 0; s < 6; s++) {
-      const fret = midi - A.TUNING[s];
+    for (let s = 0; s < tuning.length; s++) {
+      const fret = midi - tuning[s];
       if (fret >= 0 && fret <= 22) res.push({ string: s, fret });
     }
     return res;
   };
-  A.assignTabs = function (notes) {
+  A.assignTabs = function (notes, tuning) {
     let hand = 3;
     notes.slice().sort((a, b) => a.start - b.start).forEach((n) => {
-      const pos = A.positions(n.midi);
+      const pos = A.positions(n.midi, tuning);
       if (!pos.length) { n.tab = null; return; }
       if (n.string != null) {
         const p = pos.find((q) => q.string === n.string);

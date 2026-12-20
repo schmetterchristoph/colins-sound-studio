@@ -45,6 +45,10 @@
           <button data-act="open">📂 Projekt öffnen</button>
           <button data-act="save">💾 Projekt speichern</button>
           <button data-act="import">🎵 Audiodatei laden</button>
+          <button data-act="score">📥 MIDI / Guitar Pro importieren</button>
+          <button data-act="sheet">🎼 Notenblatt ansehen</button>
+          <button data-act="gp">📤 Als Guitar Pro speichern</button>
+          <button data-act="midi">📤 Als MIDI speichern</button>
           <button data-act="wav">🎧 Als WAV speichern</button>
           <button data-act="help">❓ Hilfe</button>
         </div>
@@ -97,6 +101,10 @@
 
     <section class="center">
       <div class="ed-toolbar">
+        <div class="grp seg" id="editTarget">
+          <button data-t="guitar" class="on">🎸 Gitarre</button>
+          <button data-t="bass">🎸 Bass</button>
+        </div>
         <div class="grp">
           <label>Raster</label>
           <select id="gridSel">
@@ -121,6 +129,7 @@
           <label>Takte</label>
           <input id="bars" type="number" min="1" max="400" value="8" class="num">
         </div>
+        <button id="btnSheet" class="mini" title="Noten und Tabs als Notenblatt ansehen">🎼 Notenblatt</button>
         <div class="hint">Doppelklick = Note setzen/löschen · Ziehen = verschieben · rechter Rand = Länge · Tab-Zahl klicken = andere Saite</div>
       </div>
       <div id="editor" class="editor"></div>
@@ -204,11 +213,13 @@
   <div id="toast" class="toast hidden"></div>
 
   <script src="vendor/lame.min.js"></script>
+  <script src="vendor/alphatab/alphaTab.min.js"></script>
   <script src="js/sounds.js"></script>
   <script src="js/patterns.js"></script>
   <script src="js/analysis.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/editor.js"></script>
+  <script src="js/fileio.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

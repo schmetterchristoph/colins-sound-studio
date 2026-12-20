@@ -1,7 +1,15 @@
 // Noten-Editor: Pianorolle mit Drag & Drop, Akkordspur und Tabulatur
 (function () {
   const Ed = {};
-  const LOW = 40, HIGH = 81;           // E2 .. A5
+  let LOW = 40, HIGH = 81;             // E2 .. A5 (Gitarre)
+  let TUN = null, SNAMES = null;       // Stimmung der Tab-Ansicht
+  const tun = () => TUN || Analysis.TUNING;
+  const snames = () => SNAMES || Analysis.STRING_NAMES;
+  Ed.setMode = function (mode) {
+    if (mode === 'bass') { LOW = 26; HIGH = 62; TUN = Analysis.BASS_TUNING; SNAMES = Analysis.BASS_STRING_NAMES; }
+    else { LOW = 40; HIGH = 81; TUN = null; SNAMES = null; }
+    selected.clear(); undo.length = 0; redo.length = 0; Ed.resize();
+  };
   const RULER = 22, CHORDS = 24, KEYS = 56, TAB_H = 120;
   let wrap, spacer, cv, g, getSt, cb = {};
   let zoom = 64, grid = 0.25, snap = true;
@@ -163,19 +171,19 @@
     }
 
     // Tabulatur
-    const tt = L.tabTop + 14, sp = (TAB_H - 30) / 5;
+    const NS = tun().length, tt = L.tabTop + 14, sp = (TAB_H - 30) / (NS - 1);
     g.fillStyle = 'rgba(0,0,0,0.4)'; g.fillRect(0, L.tabTop, W, TAB_H);
     g.fillStyle = C.accent; g.fillRect(0, L.tabTop, W, 2);
-    for (let s = 0; s < 6; s++) {
-      const y = tt + (5 - s) * sp;
+    for (let s = 0; s < NS; s++) {
+      const y = tt + (NS - 1 - s) * sp;
       g.fillStyle = 'rgba(255,255,255,0.28)'; g.fillRect(KEYS, y, W, 1);
     }
-    Analysis.assignTabs(st.notes);
+    Analysis.assignTabs(st.notes, tun());
     g.font = 'bold 13px Oswald, sans-serif'; g.textAlign = 'center';
     st.notes.forEach((n) => {
       if (!n.tab) return;
       const x = bx(n.start) + 6; if (x < KEYS || x > W) return;
-      const y = tt + (5 - n.tab.string) * sp;
+      const y = tt + (NS - 1 - n.tab.string) * sp;
       const t = String(n.tab.fret);
       const tw = g.measureText(t).width + 6;
       g.fillStyle = C.bg; g.fillRect(x - tw / 2, y - 8, tw, 16);
@@ -198,7 +206,7 @@
     g.fillStyle = C.dim; g.font = 'bold 11px Oswald, sans-serif';
     g.fillText('AKKORD', 4, RULER + CHORDS / 2);
     g.fillText('TAB', 4, L.tabTop + 12);
-    for (let s = 0; s < 6; s++) { g.fillStyle = C.text; g.fillText(Analysis.STRING_NAMES[s], KEYS - 14, tt + (5 - s) * sp); }
+    for (let s = 0; s < NS; s++) { g.fillStyle = C.text; g.fillText(snames()[s], KEYS - 14, tt + (NS - 1 - s) * sp); }
 
     // Abspielkopf
     const px = bx(playhead);
@@ -236,8 +244,8 @@
     }
     if (res.area === 'tab') {
       const beat = xb(p.x);
-      const tt = L.tabTop + 14, sp = (TAB_H - 30) / 5;
-      const s = 5 - Math.round((p.y - tt) / sp);
+      const NS = tun().length, tt = L.tabTop + 14, sp = (TAB_H - 30) / (NS - 1);
+      const s = NS - 1 - Math.round((p.y - tt) / sp);
       st.notes.forEach((n) => { if (n.tab && n.tab.string === s && Math.abs(bx(n.start) + 6 - p.x) < 10) res.note = n; });
       res.beat = beat;
     }
@@ -286,7 +294,7 @@
     if (h.area === 'tab') {
       if (h.note) {
         pushUndo();
-        const pos2 = Analysis.positions(h.note.midi);
+        const pos2 = Analysis.positions(h.note.midi, tun());
         const i = pos2.findIndex((p) => h.note.tab && p.string === h.note.tab.string);
         h.note.string = pos2[(i + 1) % pos2.length].string;
         selected = new Set([h.note.id]); changed();

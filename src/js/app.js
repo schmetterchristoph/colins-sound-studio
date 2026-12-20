@@ -11,6 +11,11 @@
   let tuner = null;
   let previewCtx = null;
   let bufId = 1;
+  let editTarget = 'guitar';
+  const editView = new Proxy({}, {
+    get: (_, k) => (k === '__raw' ? st : k === 'notes' ? (editTarget === 'bass' ? st.bassNotes : st.notes) : st[k]),
+    set: (_, k, v) => { if (k === 'notes') { if (editTarget === 'bass') st.bassNotes = v; else st.notes = v; } else st[k] = v; return true; }
+  });
 
   // ---------- Hilfen ----------
   function toast(msg, ms) {
@@ -26,6 +31,7 @@
   }
   function preview(midi) {
     if (!previewCtx) previewCtx = new AudioContext();
+    if (editTarget === 'bass') { Sounds.bass(previewCtx, previewCtx.destination, midi, previewCtx.currentTime + 0.01, 0.4, 0.9, st.bass.sound); return; }
     const g = previewCtx.createGain(); g.gain.value = 0.6; g.connect(previewCtx.destination);
     Sounds.guitarNote(previewCtx, g, midi, previewCtx.currentTime + 0.01, 0.35, 0.8, st.guitar.sound === 'lead' ? 'lead' : 'electric');
   }
@@ -347,6 +353,11 @@
     paintSeq();
   }
   function paintSeq() {
+    let info = $('#drumFileInfo');
+    if (!info) { info = document.createElement('p'); info.id = 'drumFileInfo'; info.className = 'drum-file'; $('#seq').before(info); }
+    const fileMode = st.drums.preset === 'Eigene Noten' && st.drumHits.length;
+    info.textContent = fileMode ? `📄 Das Schlagzeug spielt ${st.drumHits.length} Schläge aus deiner Datei. Ein Klick ins Raster oder ein Rhythmus schaltet zurück auf das Muster.` : '';
+    info.style.display = fileMode ? '' : 'none';
     $$('.seq .cell').forEach((c) => {
       const v = st.drums.pattern[c.dataset.row][+c.dataset.step];
       c.classList.toggle('on', v === 1); c.classList.toggle('acc', v === 2);
@@ -409,6 +420,7 @@
     });
   }
   function applyStyle(s, btn) {
+    if (editTarget === 'bass') setEditTarget('guitar');
     st.drums.preset = s.drums; st.drums.pattern = Patterns.patternFromPreset(s.drums); st.drums.kit = s.kit;
     st.bass.pattern = s.bass; st.bass.sound = s.bassSound; st.swing = s.swing;
     Engine.applyGuitarPreset(st, s.guitar);
@@ -682,6 +694,121 @@
   }
   const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  // ---------- MIDI / Guitar Pro ----------
+  function setEditTarget(t) {
+    if (t === 'bass' && st.bass.pattern !== 'Eigene Noten') {
+      // aktuelle Basslinie in bearbeitbare Noten umwandeln
+      const ev = Engine.bassEvents(st).map((n) => ({ id: Editor.newId(), midi: n.midi - st.bass.octave * 12, start: n.start, dur: n.dur, vel: n.vel }));
+      if (!st.bassNotes.length) st.bassNotes = ev;
+      st.bass.pattern = 'Eigene Noten'; $('#bassPattern').value = 'Eigene Noten';
+      toast('🎸 Die Basslinie ist jetzt als Noten bearbeitbar', 3500);
+    }
+    editTarget = t;
+    $$('#editTarget button').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+    Editor.setMode(t); changed();
+  }
+
+  async function importScoreFile(name, data) {
+    let song;
+    try { song = FileIO.parse(data, name); }
+    catch (e) { console.error(e); toast('Datei konnte nicht gelesen werden: ' + (e.message || e), 5000); return; }
+    const usable = song.tracks.filter((t) => t.notes.length);
+    if (!usable.length) { toast('In der Datei sind keine Noten.'); return; }
+    const g = FileIO.guess(song);
+    const opts = (sel) => '<option value="-1">– keine –</option>' + song.tracks.map((t, i) => t.notes.length ? `<option value="${i}" ${i === sel ? 'selected' : ''}>${escapeHtml(t.name)} (${t.notes.length} Noten)</option>` : '').join('');
+    const box = modal(`<h3>Importieren</h3>
+      <p>${escapeHtml(name)} · ${song.format} · ${song.tracks.length} Spuren${song.bpm ? ' · ' + song.bpm + ' BPM' : ''}</p>
+      <div class="imp-sel"><span>🎸 Gitarre / Noten</span><select id="impG">${opts(g.guitar)}</select></div>
+      <div class="imp-sel"><span>🎸 Bass</span><select id="impB">${opts(g.bass)}</select></div>
+      <div class="imp-sel"><span>🥁 Schlagzeug</span><select id="impD">${opts(g.drums)}</select></div>
+      <div class="checks" style="margin-top:10px">
+        ${song.bpm ? `<label><input type="checkbox" id="impTempo" checked> Tempo übernehmen (${song.bpm} BPM)</label>` : ''}
+        <label><input type="checkbox" id="impChords" checked> Akkorde aus den Noten erkennen</label>
+        <label><input type="checkbox" id="impReplace" checked> Bisherige Noten ersetzen</label>
+      </div>
+      <div class="modal-actions"><button class="btn" id="impNo">Abbrechen</button><button class="btn primary" id="impGo">📥 Importieren</button></div>`);
+    box.querySelector('#impNo').onclick = closeModal;
+    box.querySelector('#impGo').onclick = () => {
+      const gi = +box.querySelector('#impG').value, bi = +box.querySelector('#impB').value, di = +box.querySelector('#impD').value;
+      const tempo = box.querySelector('#impTempo'); const replace = box.querySelector('#impReplace').checked;
+      Engine.stop(); Editor.pushUndo();
+      const conv = (t) => t.notes.map((n) => ({ id: Editor.newId(), midi: n.midi, start: n.start, dur: n.dur, vel: n.vel, string: n.string != null ? n.string : null }));
+      if (gi >= 0) st.notes = (replace ? [] : st.notes).concat(conv(song.tracks[gi])).filter((n) => n.midi >= 28 && n.midi <= 96);
+      if (bi >= 0) { st.bassNotes = conv(song.tracks[bi]).map((n) => { n.string = null; return n; }); st.bass.pattern = 'Eigene Noten'; }
+      if (di >= 0) {
+        st.drumHits = [];
+        song.tracks[di].notes.forEach((n) => { const id = FileIO.gmDrum(n.midi); if (id) st.drumHits.push({ id, beat: n.start, vel: Math.max(0.4, Math.min(1.2, n.vel * 1.3)) }); });
+        st.drums.preset = 'Eigene Noten';
+      }
+      if (tempo && tempo.checked) { st.bpm = song.bpm; if (!st.rec.buffer) st.rec.bpm = song.bpm; }
+      if (song.title && (!st.name || st.name === 'Mein Song')) st.name = song.title;
+      if (!song.title && (!st.name || st.name === 'Mein Song')) st.name = name.replace(/\.[^.]+$/, '');
+      st.minBars = 1;
+      if (box.querySelector('#impChords').checked) {
+        const bars = Engine.bars(st);
+        st.chords = Analysis.chordsFromNotes(st.notes.concat(st.bassNotes.map((n) => Object.assign({}, n, { midi: n.midi + 12 }))), bars);
+      }
+      closeModal(); cursor = 0; Editor.clearSelection();
+      syncUi(); changed();
+      toast(`📥 Importiert: ${st.notes.length} Noten` + (bi >= 0 ? `, ${st.bassNotes.length} Bass-Noten` : '') + (di >= 0 ? `, ${st.drumHits.length} Drum-Schläge` : ''), 5000);
+    };
+  }
+  async function importScore() {
+    if (api) { const r = await api.openScore(); if (r) importScoreFile(r.name, r.data); return; }
+    const f = await new Promise((res) => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.mid,.midi,.kar,.gp,.gp3,.gp4,.gp5,.gpx,.musicxml,.xml,.mxl'; i.onchange = () => res(i.files[0]); i.click(); });
+    if (f) importScoreFile(f.name, await f.arrayBuffer());
+  }
+  async function saveBytes(ext, label, data) {
+    if (api) { const p = await api.saveBytes(st.name, ext, label, data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength)); if (p) toast('💾 Gespeichert: ' + p.split(/[\\/]/).pop(), 4000); return p; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data])); a.download = st.name + '.' + ext; a.click();
+  }
+  function exportMidi() { saveBytes('mid', 'MIDI-Datei', FileIO.writeMidi(st)); }
+  function exportGp() {
+    try { saveBytes('gp', 'Guitar-Pro-Datei', FileIO.writeGp(st)); }
+    catch (e) { console.error(e); toast('Guitar-Pro-Export fehlgeschlagen: ' + e.message, 5000); }
+  }
+  let sheetApi = null;
+  function showSheet() {
+    if (!st.notes.length && !Engine.bassEvents(st).length) { toast('Noch keine Noten da – nimm etwas auf oder importiere eine Datei.'); return; }
+    const box = modal(`<h3>Notenblatt</h3><p>Noten und Tabs von Gitarre und Bass – so, wie sie auch in Guitar Pro aussehen.</p>
+      <div class="sheet-wrap"><div id="sheet"></div></div>
+      <div class="modal-actions">
+        <button class="btn" id="shPrint">🖨 Drucken</button><button class="btn" id="shMidi">📤 MIDI</button><button class="btn" id="shGp">📤 Guitar Pro</button><button class="btn primary" id="shClose">Schließen</button>
+      </div>`);
+    box.classList.add('wide');
+    const close = () => { box.classList.remove('wide'); if (sheetApi) { try { sheetApi.destroy(); } catch (e) {} sheetApi = null; } closeModal(); };
+    box.querySelector('#shClose').onclick = close;
+    box.querySelector('#shPrint').onclick = () => window.print();
+    box.querySelector('#shMidi').onclick = exportMidi;
+    box.querySelector('#shGp').onclick = exportGp;
+    try {
+      const A = window.alphaTab;
+      if (sheetApi) { try { sheetApi.destroy(); } catch (e) {} }
+      sheetApi = new A.AlphaTabApi(box.querySelector('#sheet'), {
+        core: { fontDirectory: 'vendor/alphatab/font/', useWorkers: false },
+        display: { scale: 0.95, staveProfile: 'Default' },
+        player: { enablePlayer: false }
+      });
+      sheetApi.tex(FileIO.buildTex(st), 'all');
+    } catch (e) { console.error(e); box.querySelector('#sheet').textContent = 'Notenblatt konnte nicht erstellt werden: ' + e.message; }
+  }
+
+  // Dateien ins Fenster ziehen
+  function setupDrop() {
+    let hint = null;
+    window.addEventListener('dragover', (e) => { e.preventDefault(); if (!hint) { hint = document.createElement('div'); hint.className = 'drop-hint'; hint.textContent = 'Datei hier loslassen 🤘'; document.body.appendChild(hint); } });
+    window.addEventListener('dragleave', (e) => { if (e.relatedTarget == null && hint) { hint.remove(); hint = null; } });
+    window.addEventListener('drop', async (e) => {
+      e.preventDefault(); if (hint) { hint.remove(); hint = null; }
+      const f = e.dataTransfer.files[0]; if (!f) return;
+      const ext = f.name.split('.').pop().toLowerCase();
+      const data = await f.arrayBuffer();
+      if (['mid', 'midi', 'kar', 'gp', 'gp3', 'gp4', 'gp5', 'gpx', 'musicxml', 'xml', 'mxl'].includes(ext)) importScoreFile(f.name, data);
+      else if (ext === 'colin') { try { await loadProject(new TextDecoder().decode(data)); } catch (err) { toast('Projekt konnte nicht geöffnet werden.'); } }
+      else toast('Diesen Dateityp kenne ich nicht: .' + ext);
+    });
+  }
+
   // ---------- Projekt ----------
   function toB64(u8) { let s = ''; const ch = 0x8000; for (let i = 0; i < u8.length; i += ch) s += String.fromCharCode.apply(null, u8.subarray(i, i + ch)); return btoa(s); }
   function fromB64(b) { const s = atob(b); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; }
@@ -716,6 +843,7 @@
       next.tracks.push({ id: trackId++, name: t.name, bpm: t.bpm, offset: t.offset, vol: t.vol, on: t.on !== false, fx: t.fx || 'natural', buffer: b });
     }
     Engine.stop(); st = next; cursor = 0;
+    if (editTarget !== 'guitar') { editTarget = 'guitar'; $$('#editTarget button').forEach((b) => b.classList.toggle('on', b.dataset.t === 'guitar')); Editor.setMode('guitar'); }
     Editor.syncIds(); Editor.resetHistory(); Editor.setWaveform(st.rec.buffer);
     syncUi(); changed();
     toast('📂 ' + st.name + ' geladen');
@@ -749,6 +877,7 @@
     if ((st.notes.length || st.rec.buffer) && !confirm('Neuen Song anfangen? Nicht gespeicherte Änderungen gehen verloren.')) return;
     Engine.stop(); const theme = document.body.dataset.theme;
     st = Engine.defaultState(); cursor = 0; Editor.resetHistory(); Editor.setWaveform(null);
+    if (editTarget !== 'guitar') { editTarget = 'guitar'; $$('#editTarget button').forEach((b) => b.classList.toggle('on', b.dataset.t === 'guitar')); Editor.setMode('guitar'); }
     document.body.dataset.theme = theme; syncUi(); changed();
   }
 
@@ -794,6 +923,7 @@
       <li><b>Stimmen:</b> Stimmgerät an, jede Saite anspielen bis es grün wird.</li>
       <li><b>Aufnehmen:</b> roten Knopf drücken (oder Taste R), nach dem Einzählen losspielen, nochmal drücken zum Stoppen.</li>
       <li><b>Noten:</b> werden automatisch erkannt. Ziehen = verschieben, rechten Rand ziehen = Länge, Doppelklick = Note setzen/löschen, Pfeiltasten = verschieben, Strg+Z = rückgängig.</li>
+      <li><b>MIDI &amp; Guitar Pro:</b> Menü ☰ → importieren, oder die Datei einfach ins Fenster ziehen. Oben „Gitarre | Bass“ schaltet um, welche Spur du bearbeitest. 🎼 Notenblatt zeigt alles als Noten + Tabs und speichert als Guitar Pro oder MIDI.</li>
       <li><b>Tabs:</b> unter den Noten. Auf eine Zahl klicken = andere Saite.</li>
       <li><b>Band dazu:</b> links einen Style anklicken – oder bei Drums/Bass selbst bauen. Akkorde oben in der Akkordspur ändern.</li>
       <li><b>Tempo:</b> oben einstellen oder TAP im Takt klicken. Deine Aufnahme wird mitgestreckt.</li>
@@ -821,16 +951,16 @@
   // ---------- Start ----------
   function init() {
     // Auswahllisten
-    opt($('#drumPreset'), [['', '— eigener —']].concat(Object.keys(Patterns.DRUMS).map((k) => [k, k])));
+    opt($('#drumPreset'), [['', '— eigener —'], ['Eigene Noten', '📄 aus importierter Datei']].concat(Object.keys(Patterns.DRUMS).map((k) => [k, k])));
     opt($('#drumKit'), Object.entries(Sounds.KITS).map(([k, v]) => [k, v.name]));
-    opt($('#bassPattern'), Object.keys(Patterns.BASS).map((k) => [k, k]));
+    opt($('#bassPattern'), [['Eigene Noten', '📄 Eigene Noten / aus Datei']].concat(Object.keys(Patterns.BASS).map((k) => [k, k])));
     opt($('#bassSound'), Object.entries(Sounds.BASS_SOUNDS).map(([k, v]) => [k, v.name]));
     opt($('#guitarSound'), Object.entries(Sounds.GUITAR_SOUNDS).map(([k, v]) => [k, v.name]));
     opt($('#themeSel'), Patterns.THEMES.map((t) => [t.id, '🎨 ' + t.name]));
     const savedTheme = localStorage.getItem('css-theme') || 'fire';
     document.body.dataset.theme = savedTheme; $('#themeSel').value = savedTheme;
 
-    Editor.init($('#editor'), () => st, {
+    Editor.init($('#editor'), () => editView, {
       onChange: () => changed(),
       onSeek: (b) => { cursor = b; if (Engine.isPlaying()) startPlay(b); else Editor.draw(b); },
       onPreview: preview,
@@ -864,6 +994,10 @@
       if (a === 'wav') exportSong('wav');
       if (a === 'import') importAudio();
       if (a === 'help') showHelp();
+      if (a === 'score') importScore();
+      if (a === 'sheet') showSheet();
+      if (a === 'gp') exportGp();
+      if (a === 'midi') exportMidi();
       if (a === 'open') {
         try {
           let json;
@@ -897,13 +1031,18 @@
     }));
 
     // Drums
-    $('#drumPreset').onchange = () => { const v = $('#drumPreset').value; if (!v) return; st.drums.preset = v; st.drums.pattern = Patterns.patternFromPreset(v); paintSeq(); changed(); };
+    $('#drumPreset').onchange = () => {
+      const v = $('#drumPreset').value; if (!v) return;
+      if (v === 'Eigene Noten') { if (!st.drumHits.length) { toast('Es gibt noch keine importierten Drums.'); $('#drumPreset').value = st.drums.preset || ''; return; } st.drums.preset = v; }
+      else { st.drums.preset = v; st.drums.pattern = Patterns.patternFromPreset(v); }
+      paintSeq(); changed();
+    };
     $('#drumKit').onchange = () => { st.drums.kit = $('#drumKit').value; changed(); };
     $('#fillEvery').onchange = () => { st.drums.fillEvery = +$('#fillEvery').value; changed(); };
     $('#crashEvery').onchange = () => { st.drums.crashEvery = +$('#crashEvery').value; changed(); };
     $('#swing').onchange = () => { st.swing = +$('#swing').value; changed(); };
     // Bass
-    $('#bassPattern').onchange = () => { st.bass.pattern = $('#bassPattern').value; if (!st.chords.some(Boolean) && st.bass.pattern !== 'Aus') { st.chords = [{ root: 4, suffix: '5' }]; toast('Kein Akkord da – Bass spielt erstmal E. Ändern in der Akkordspur.'); } changed(); };
+    $('#bassPattern').onchange = () => { st.bass.pattern = $('#bassPattern').value; if (st.bass.pattern !== 'Eigene Noten' && editTarget === 'bass') setEditTarget('guitar'); if (!st.chords.some(Boolean) && st.bass.pattern !== 'Aus') { st.chords = [{ root: 4, suffix: '5' }]; toast('Kein Akkord da – Bass spielt erstmal E. Ändern in der Akkordspur.'); } changed(); };
     $('#bassSound').onchange = () => { st.bass.sound = $('#bassSound').value; changed(); };
     $('#bassOct').onchange = () => { st.bass.octave = +$('#bassOct').value; changed(); };
     // Gitarre
@@ -913,6 +1052,9 @@
     // Extras
     $$('[data-x]').forEach((i) => (i.onchange = () => { st.extras[i.dataset.x] = i.checked; changed(); }));
 
+    $$('#editTarget button').forEach((b) => (b.onclick = () => setEditTarget(b.dataset.t)));
+    $('#btnSheet').onclick = showSheet;
+    setupDrop();
     buildStyles();
     syncUi();
     setupUpdates();
@@ -932,5 +1074,5 @@
   }
 
   window.addEventListener('DOMContentLoaded', init);
-  window.__css = { get state() { return st; }, loadProject, serialize, exportSong, Engine, analyzeRecording, setState: (s) => { st = s; syncUi(); changed(); } };
+  window.__css = { get state() { return st; }, loadProject, serialize, importScoreFile, showSheet, setEditTarget, exportSong, Engine, analyzeRecording, setState: (s) => { st = s; syncUi(); changed(); } };
 })();
