@@ -38,6 +38,13 @@ jobs:
             echo "release=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Versions-Tag anlegen
+        if: steps.ver.outputs.release == 'true'
+        shell: bash
+        run: |
+          git tag "v${{ steps.ver.outputs.version }}"
+          git push origin "v${{ steps.ver.outputs.version }}"
+
       - name: EXE bauen und als Release veröffentlichen
         if: steps.ver.outputs.release == 'true'
         run: npx electron-builder --win --publish always
