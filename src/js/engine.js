@@ -14,6 +14,7 @@
       rec: { buffer: null, bpm: 120, offset: 0 },
       notes: [],
       chords: [],
+      tracks: [],
       drums: { preset: 'Rock Beat', kit: 'rock', pattern: Patterns.patternFromPreset('Rock Beat'), fillEvery: 4, crashEvery: 4 },
       bass: { pattern: 'Achtel Rock', sound: 'finger', octave: 0 },
       guitar: { sound: 'electric', preset: 'Hard Rock', fx, fxOnRec: true },
@@ -45,6 +46,7 @@
   E.contentBeats = function (st) {
     let b = E.recBeats(st);
     st.notes.forEach((n) => { b = Math.max(b, n.start + n.dur); });
+    (st.tracks || []).forEach((t) => { if (t.buffer) b = Math.max(b, t.offset + (t.buffer.duration * t.bpm) / 60); });
     return b;
   };
   E.bars = (st) => Math.max(st.minBars, Math.ceil(E.contentBeats(st) / 4 - 0.02));
@@ -59,6 +61,29 @@
     const key = b.length + ':' + b.sampleRate + ':' + ratio.toFixed(4) + ':' + (b._id || 0);
     if (key !== stretchKey) { stretchBuf = Analysis.timeStretch(BUF, b, ratio); stretchKey = key; }
     return stretchBuf;
+  };
+
+  // Stimmen-Spuren: Tempo + Tonhöhe vorberechnen (zwischengespeichert)
+  const voiceCache = new Map();
+  const VOICE_GAINS = { harmony: [1, 0.55, 0.5], double: [1, 0.6] };
+  E.voiceBuffers = function (st, tr) {
+    const info = Sounds.voiceInfo(tr.fx);
+    const pitches = info.pitch || [0];
+    const T = tr.bpm / st.bpm;
+    return pitches.map((p, i) => {
+      const r = Math.pow(2, p / 12);
+      const k = T * r;
+      let buf = tr.buffer;
+      if (Math.abs(k - 1) > 0.002) {
+        const key = (tr.buffer._id || 0) + ':' + k.toFixed(4);
+        if (!voiceCache.has(key)) {
+          if (voiceCache.size > 24) voiceCache.delete(voiceCache.keys().next().value);
+          voiceCache.set(key, Analysis.timeStretch(BUF, tr.buffer, k));
+        }
+        buf = voiceCache.get(key);
+      }
+      return { buf, rate: r, gain: (VOICE_GAINS[tr.fx] || [1])[i] || 0.5 };
+    });
   };
 
   function chordFor(st, bar) {
@@ -171,6 +196,22 @@
         Sounds.guitarNote(ctx, fxSyn, n.midi, T(s), (n.start + n.dur - s) * spb, n.vel || 0.8, st.guitar.sound);
       });
     }
+
+    // --- Stimmen ---
+    (st.tracks || []).forEach((tr) => {
+      if (!tr.buffer) return;
+      const tb = bus(tr);
+      const chain = Sounds.voiceChain(ctx, tb, tr.fx, st.bpm);
+      E.voiceBuffers(st, tr).forEach(({ buf, rate, gain }) => {
+        const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = rate;
+        const g = ctx.createGain(); g.gain.value = gain; src.connect(g); g.connect(chain);
+        if (fromBeat <= tr.offset) src.start(T(tr.offset));
+        else {
+          const off = (fromBeat - tr.offset) * spb * rate;
+          if (off < buf.duration) src.start(T(fromBeat), off);
+        }
+      });
+    });
 
     // --- Metronom (nur live) ---
     if (opts.metronome) {

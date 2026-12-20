@@ -310,3 +310,18 @@ input[type=range] { accent-color: var(--accent); }
   .amp-presets { margin-bottom: 6px; }
   .amp-presets button { padding: 4px 10px; }
 }
+
+/* ---------- Stimmen ---------- */
+.voice-rec { display: flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 9px; border: 2px solid var(--danger); background: linear-gradient(180deg, #3a0b0b, #1a0505); font-weight: 700; letter-spacing: .06em; box-shadow: 0 3px 0 #000; }
+.voice-rec .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--danger); box-shadow: 0 0 10px var(--danger); }
+.voice-rec.on { animation: recpulse 1s infinite; }
+.voice-rec.on .dot { border-radius: 3px; }
+.voice-list { display: flex; flex-direction: column; gap: 6px; }
+.voice-empty { color: var(--text-dim); font-size: 13px; padding: 10px; border: 1px dashed var(--border); border-radius: 8px; }
+.vtrack { display: grid; grid-template-columns: 170px 1fr 130px auto auto auto; gap: 10px; align-items: center; padding: 6px 10px; background: var(--metal); border: 1px solid var(--border); border-radius: 9px; }
+.vtrack input[type=text] { background: rgba(0,0,0,.35); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font-size: 14px; font-weight: 600; width: 100%; }
+.vtrack .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.vtrack .chips button { padding: 3px 8px; border-radius: 14px; border: 1px solid var(--border); background: var(--panel2); font-size: 12px; }
+.vtrack .chips button.active { background: var(--accent); border-color: var(--accent); color: #111; font-weight: 700; }
+.vtrack .vinfo { font-size: 11px; color: var(--text-dim); }
+.vtrack .mute.off { background: var(--danger); color: #fff; }

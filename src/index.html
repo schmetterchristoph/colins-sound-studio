@@ -130,6 +130,7 @@
           <button data-tab="drums" class="active">🥁 Drums</button>
           <button data-tab="bass">🎸 Bass</button>
           <button data-tab="guitar">🔥 Gitarren-Sound</button>
+          <button data-tab="voices">🎤 Stimmen</button>
           <button data-tab="extras">💥 Extras</button>
           <button data-tab="mixer">🎚️ Mixer</button>
         </nav>
@@ -157,11 +158,20 @@
 
         <div class="tab-body hidden" id="tab-guitar">
           <div class="dock-row">
-            <label class="field inline">Noten-Gitarre <select id="guitarSound"></select></label>
+            <label class="field inline">Noten-Instrument <select id="guitarSound"></select></label>
             <label class="check-inline"><input type="checkbox" id="fxOnRec" checked> Effekte auch auf die Aufnahme</label>
           </div>
           <div id="ampPresets" class="amp-presets"></div>
           <div id="pedals" class="pedals"></div>
+        </div>
+
+        <div class="tab-body hidden" id="tab-voices">
+          <div class="dock-row">
+            <button id="btnVoiceRec" class="voice-rec"><span class="dot"></span><span id="voiceRecLabel">STIMME AUFNEHMEN</span></button>
+            <button id="btnVoiceLoad" class="btn">🎵 Stimme aus Datei laden</button>
+            <span class="note-text" style="margin:0">🎧 Kopfhörer auf! Der Song läuft mit, während du singst. Die Aufnahme startet an dem Takt, wo der Abspielkopf steht.</span>
+          </div>
+          <div id="voiceList" class="voice-list"></div>
         </div>
 
         <div class="tab-body hidden" id="tab-extras">

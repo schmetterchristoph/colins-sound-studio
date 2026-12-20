@@ -179,7 +179,14 @@
     electric: { name: 'E-Gitarre', damp: 0.996, bright: 0.5, body: 0 },
     acoustic: { name: 'Akustik-Gitarre', damp: 0.994, bright: 0.75, body: 1 },
     muted:    { name: 'Palm-Mute', damp: 0.97, bright: 0.3, body: 0 },
-    lead:     { name: 'Synth-Lead', synth: true }
+    lead:     { name: 'Synth-Lead', synth: 'lead' },
+    piano:    { name: 'Klavier', synth: 'piano' },
+    organ:    { name: 'Rock-Orgel', synth: 'organ' },
+    strings:  { name: 'Streicher', synth: 'strings' },
+    pad:      { name: 'Synth-Teppich', synth: 'pad' },
+    brass:    { name: 'Bläser', synth: 'brass' },
+    flute:    { name: 'Flöte', synth: 'flute' },
+    bell:     { name: 'Glocken', synth: 'bell' }
   };
 
   function pluck(sr, midi, kind) {
@@ -209,24 +216,86 @@
     return out;
   }
 
+  // Synth-Instrumente: Hüllkurve (Attack, Decay-Zeitkonstante, Sustain, Release)
+  function adsr(g, t, len, peak, a, d, sus, r) {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + a);
+    g.gain.setTargetAtTime(peak * sus + 0.0001, t + a, d);
+    g.gain.setTargetAtTime(0.0001, t + Math.max(a, len), r / 4);
+    return t + Math.max(a, len) + r + 0.05;
+  }
+  function osc(ctx, type, f, dest, t, end, gain, detune) {
+    const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; if (detune) o.detune.value = detune;
+    let n = o;
+    if (gain != null) { const gg = ctx.createGain(); gg.gain.value = gain; o.connect(gg); n = gg; }
+    n.connect(dest); o.start(t); o.stop(end); return o;
+  }
+  function synthVoice(ctx, g, type, f, t, len, vel) {
+    const v = vel;
+    let end;
+    switch (type) {
+      case 'piano': {
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.connect(g);
+        lp.frequency.setValueAtTime(Math.min(12000, f * 12), t); lp.frequency.setTargetAtTime(f * 3, t, 0.4);
+        end = adsr(g, t, len, 0.32 * v, 0.004, 0.9, 0.12, 0.35);
+        osc(ctx, 'triangle', f, lp, t, end, 1); osc(ctx, 'sine', f * 2, lp, t, end, 0.35); osc(ctx, 'sine', f * 3.01, lp, t, end, 0.12);
+        break;
+      }
+      case 'organ': {
+        end = adsr(g, t, len, 0.13 * v, 0.01, 0.1, 1, 0.08);
+        [[1, 1], [2, 0.7], [3, 0.5], [4, 0.35], [6, 0.2], [0.5, 0.6]].forEach(([h, a]) => osc(ctx, 'sine', f * h, g, t, end, a));
+        const tr = ctx.createOscillator(); tr.frequency.value = 6.5; const tg = ctx.createGain(); tg.gain.value = 0.03 * v; tr.connect(tg); tg.connect(g.gain); tr.start(t); tr.stop(end);
+        break;
+      }
+      case 'strings': {
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.min(9000, f * 6); lp.connect(g);
+        end = adsr(g, t, len, 0.12 * v, 0.25, 0.6, 0.85, 0.5);
+        [-9, -3, 4, 10].forEach((dt) => osc(ctx, 'sawtooth', f, lp, t, end, 0.5, dt));
+        break;
+      }
+      case 'pad': {
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 4; lp.connect(g);
+        lp.frequency.setValueAtTime(f * 2, t); lp.frequency.linearRampToValueAtTime(f * 8, t + Math.max(0.5, len));
+        end = adsr(g, t, len, 0.14 * v, 0.5, 1, 0.9, 1.2);
+        [-12, 0, 12].forEach((dt) => osc(ctx, 'triangle', f, lp, t, end, 0.6, dt));
+        osc(ctx, 'sawtooth', f / 2, lp, t, end, 0.25, 0);
+        break;
+      }
+      case 'brass': {
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 2; lp.connect(g);
+        lp.frequency.setValueAtTime(f * 1.5, t); lp.frequency.linearRampToValueAtTime(f * 7, t + 0.08); lp.frequency.setTargetAtTime(f * 4, t + 0.08, 0.3);
+        end = adsr(g, t, len, 0.2 * v, 0.05, 0.4, 0.8, 0.12);
+        osc(ctx, 'sawtooth', f, lp, t, end, 0.7, -5); osc(ctx, 'sawtooth', f, lp, t, end, 0.7, 6);
+        break;
+      }
+      case 'flute': {
+        end = adsr(g, t, len, 0.28 * v, 0.06, 0.3, 0.85, 0.12);
+        const o = osc(ctx, 'sine', f, g, t, end, 1); osc(ctx, 'sine', f * 2, g, t, end, 0.08);
+        const vib = ctx.createOscillator(); vib.frequency.value = 5; const vg = ctx.createGain(); vg.gain.value = f * 0.006;
+        vib.connect(vg); vg.connect(o.frequency); vib.start(t + 0.2); vib.stop(end);
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f * 2; bp.Q.value = 2;
+        const ng = ctx.createGain(); ng.gain.value = 0.15; bp.connect(ng); ng.connect(g); noise(ctx, t, end - t, bp);
+        break;
+      }
+      case 'bell': {
+        end = adsr(g, t, Math.max(len, 0.1), 0.22 * v, 0.002, 1.2, 0.0001, 1.5);
+        [[1, 1], [2.76, 0.5], [5.4, 0.25], [8.93, 0.12]].forEach(([h, a]) => osc(ctx, 'sine', f * h, g, t, end + 1.5, a));
+        break;
+      }
+      default: { // lead
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400; lp.Q.value = 3; lp.connect(g);
+        end = adsr(g, t, len, 0.25 * v, 0.01, 0.3, 0.85, 0.12);
+        osc(ctx, 'sawtooth', f, lp, t, end); osc(ctx, 'square', f * 1.005, lp, t, end);
+      }
+    }
+  }
+
   S.guitarNote = function (ctx, out, midi, t, dur, vel, kind) {
     const s = S.GUITAR_SOUNDS[kind] || S.GUITAR_SOUNDS.electric;
     const len = Math.max(0.1, dur);
     const g = ctx.createGain();
     g.connect(out);
-    if (s.synth) {
-      const f = 440 * Math.pow(2, (midi - 69) / 12);
-      const o1 = ctx.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = f;
-      const o2 = ctx.createOscillator(); o2.type = 'square'; o2.frequency.value = f * 1.005;
-      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400; lp.Q.value = 3;
-      o1.connect(lp); o2.connect(lp); lp.connect(g);
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(0.25 * vel, t + 0.01);
-      g.gain.setValueAtTime(0.22 * vel, t + len);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.12);
-      o1.start(t); o2.start(t); o1.stop(t + len + 0.15); o2.stop(t + len + 0.15);
-      return;
-    }
+    if (s.synth) { synthVoice(ctx, g, s.synth, 440 * Math.pow(2, (midi - 69) / 12), t, len, vel); return; }
     const data = pluck(ctx.sampleRate, midi, kind);
     const b = ctx.createBuffer(1, data.length, ctx.sampleRate);
     b.copyToChannel(data, 0);
@@ -424,6 +493,95 @@
     const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + dur);
     g.gain.linearRampToValueAtTime(0, t + dur + 0.05);
     bp.connect(g); g.connect(out); noise(ctx, t, dur + 0.05, bp);
+  };
+
+  // ---------------- Stimm-Effekte ----------------
+  // pitch: Halbtöne für Tonhöhen-Verschiebung (wird in der Engine vorberechnet)
+  S.VOICES = [
+    { id: 'natural',  name: 'Natürlich',      icon: '🎤', desc: 'deine echte Stimme' },
+    { id: 'hall',     name: 'Konzert-Hall',   icon: '🏛️', desc: 'warmer Raumklang' },
+    { id: 'stadium',  name: 'Stadion-Echo',   icon: '🏟️', desc: 'riesig mit Echo' },
+    { id: 'choir',    name: 'Chor',           icon: '👥', desc: 'klingt wie viele Sänger' },
+    { id: 'harmony',  name: 'Harmonie',       icon: '🎶', desc: '3 Stimmen: du + Terz + Quinte', pitch: [0, 4, 7] },
+    { id: 'double',   name: 'Doppelt',        icon: '👯', desc: 'du + eine Oktave tiefer', pitch: [0, -12] },
+    { id: 'robot',    name: 'Roboter',        icon: '🤖', desc: 'metallische Maschinenstimme' },
+    { id: 'monster',  name: 'Monster',        icon: '👹', desc: 'tief und gruselig', pitch: [-7] },
+    { id: 'mickey',   name: 'Mickey',         icon: '🐭', desc: 'hoch und quietschig', pitch: [7] },
+    { id: 'radio',    name: 'Altes Radio',    icon: '📻', desc: 'dünn wie aus dem Lautsprecher' },
+    { id: 'megaphone',name: 'Megafon',        icon: '📢', desc: 'verzerrt und laut' },
+    { id: 'alien',    name: 'Alien',          icon: '👽', desc: 'schwebend aus dem All' }
+  ];
+  S.voiceInfo = (id) => S.VOICES.find((v) => v.id === id) || S.VOICES[0];
+
+  // baut die Kette für eine Stimme, gibt den Eingang zurück
+  S.voiceChain = function (ctx, out, id, bpm) {
+    const inp = ctx.createGain();
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 90; inp.connect(hp);
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -22; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.15;
+    hp.connect(comp);
+    const mk = ctx.createGain(); mk.gain.value = 1.4; comp.connect(mk);
+    let node = mk;
+    const verb = (sec, dec, mix) => {
+      const c = ctx.createConvolver(); c.buffer = impulse(ctx, sec, dec);
+      const w = ctx.createGain(); w.gain.value = mix; const sum = ctx.createGain();
+      node.connect(sum); node.connect(c); c.connect(w); w.connect(sum); node = sum;
+    };
+    const echo = (beats, fbv, mix) => {
+      const d = ctx.createDelay(3); d.delayTime.value = Math.min(2.9, beats * 60 / bpm);
+      const fb = ctx.createGain(); fb.gain.value = fbv; const w = ctx.createGain(); w.gain.value = mix;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4000;
+      const sum = ctx.createGain(); node.connect(sum); node.connect(d); d.connect(lp); lp.connect(fb); fb.connect(d); lp.connect(w); w.connect(sum); node = sum;
+    };
+    const chorus = (n, base, depth, mix) => {
+      const sum = ctx.createGain(); node.connect(sum);
+      for (let i = 0; i < n; i++) {
+        const d = ctx.createDelay(0.2); d.delayTime.value = base + i * 0.007;
+        lfo(ctx, 0.2 + i * 0.17, depth, d.delayTime);
+        const w = ctx.createGain(); w.gain.value = mix; node.connect(d); d.connect(w); w.connect(sum);
+      }
+      node = sum;
+    };
+    switch (id) {
+      case 'hall': verb(2.2, 2.8, 0.35); break;
+      case 'stadium': echo(0.75, 0.35, 0.3); verb(4, 2, 0.45); break;
+      case 'choir': chorus(4, 0.022, 0.006, 0.55); verb(2.6, 2.5, 0.4); break;
+      case 'harmony': case 'double': case 'monster': case 'mickey': verb(1.4, 3, 0.22); break;
+      case 'robot': {
+        const rm = ctx.createGain(); rm.gain.value = 0;
+        const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 55; o.connect(rm.gain); o.start();
+        const d = ctx.createDelay(0.05); d.delayTime.value = 0.008; const fb = ctx.createGain(); fb.gain.value = 0.6;
+        node.connect(rm); rm.connect(d); d.connect(fb); fb.connect(d);
+        const sum = ctx.createGain(); sum.gain.value = 1.6; rm.connect(sum); d.connect(sum); node = sum;
+        verb(0.8, 3, 0.2);
+        break;
+      }
+      case 'radio': {
+        const a = ctx.createBiquadFilter(); a.type = 'highpass'; a.frequency.value = 500;
+        const b = ctx.createBiquadFilter(); b.type = 'lowpass'; b.frequency.value = 3200;
+        const pk = ctx.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 1500; pk.gain.value = 8;
+        const ws = ctx.createWaveShaper(); ws.curve = makeCurve(0.15, 'over');
+        node.connect(a); a.connect(b); b.connect(pk); pk.connect(ws); node = ws;
+        break;
+      }
+      case 'megaphone': {
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 1.4;
+        const pre = ctx.createGain(); pre.gain.value = 4;
+        const ws = ctx.createWaveShaper(); ws.curve = makeCurve(0.5, 'dist');
+        const post = ctx.createGain(); post.gain.value = 0.5;
+        node.connect(bp); bp.connect(pre); pre.connect(ws); ws.connect(post); node = post;
+        verb(0.6, 3, 0.15);
+        break;
+      }
+      case 'alien': {
+        chorus(2, 0.004, 0.003, 0.8);
+        const ph = ctx.createBiquadFilter(); ph.type = 'allpass'; ph.frequency.value = 1200; lfo(ctx, 0.4, 900, ph.frequency);
+        const sum = ctx.createGain(); node.connect(sum); node.connect(ph); ph.connect(sum); node = sum;
+        echo(0.5, 0.45, 0.35); verb(3, 2.2, 0.4);
+        break;
+      }
+    }
+    node.connect(out);
+    return inp;
   };
 
   window.Sounds = S;

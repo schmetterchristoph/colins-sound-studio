@@ -59,7 +59,7 @@
 
   function tick() {
     let p = cursor;
-    if (recSession && recSession.t0) p = Math.max(0, (recSession.ctx.currentTime - recSession.t0) / (60 / st.bpm));
+    if (recSession && recSession.t0) p = (recSession.fromBeat || 0) + Math.max(0, (recSession.ctx.currentTime - recSession.t0) / (60 / st.bpm));
     else if (Engine.isPlaying()) {
       p = Engine.position();
       const total = Engine.totalBeats(st);
@@ -122,7 +122,8 @@
   }
 
   // ---------- Aufnahme ----------
-  async function startRecording() {
+  async function startRecording(kind) {
+    kind = kind || 'guitar';
     if (recSession) return;
     if (tuner) stopTuner();
     Engine.stop(); $('#btnPlay').classList.remove('on'); $('#btnPlay').textContent = '▶';
@@ -140,28 +141,41 @@
       const d = e.inputBuffer.getChannelData(0);
       session.chunks.push({ t: e.playbackTime, data: new Float32Array(d) });
     };
-    if ($('#optMonitor').checked) {
+    const voice = kind === 'voice';
+    const fromBeat = voice ? Math.floor(cursor / 4) * 4 : 0;
+    if (!voice && $('#optMonitor').checked) {
       const fxIn = Sounds.buildFx(ctx, ctx.destination, st.guitar.fx, st.bpm); src.connect(fxIn);
     }
     const spb = 60 / st.bpm;
     const countIn = $('#optCount').checked;
     const startAt = ctx.currentTime + 0.25;
     const lead = countIn ? 4 * spb : 0;
-    if ($('#optBand').checked) {
+    if (voice) {
+      const full = Object.assign({}, st, { extras: Object.assign({}, st.extras, { ending: false, applause: false }) });
+      Engine.schedule(ctx, ctx.destination, full, fromBeat, { startAt, leadIn: lead, metronome: st.metronome });
+    } else if ($('#optBand').checked) {
       const band = JSON.parse(JSON.stringify(Object.assign({}, st, { rec: null })));
       band.rec = { buffer: null, bpm: st.bpm, offset: 0 }; band.notes = []; band.minBars = 64;
-      band.chords = st.chords; band.extras = Object.assign({}, st.extras, { ending: false, applause: false, vinyl: false });
+      band.chords = st.chords; band.tracks = st.tracks; band.extras = Object.assign({}, st.extras, { ending: false, applause: false, vinyl: false });
       band.mix.rec.on = false; band.mix.synth.on = false;
       Engine.schedule(ctx, ctx.destination, band, 0, { startAt, leadIn: lead, metronome: false });
     } else if (countIn) {
       for (let i = 0; i < 4; i++) Sounds.drum(ctx, ctx.destination, 'sticks', startAt + i * spb, 1, 'rock');
     }
     session.t0 = startAt + lead;
+    session.kind = kind; session.fromBeat = fromBeat;
     session.latency = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
     recSession = session;
-    $('#btnRec').classList.add('on'); $('#btnRecBig').classList.add('on');
-    $('#recLabel').textContent = countIn ? 'EINZÄHLEN …' : 'AUFNAHME LÄUFT – STOPP';
-    if (countIn) { $('#btnRecBig').classList.add('counting'); setTimeout(() => { if (recSession === session) { $('#btnRecBig').classList.remove('counting'); $('#recLabel').textContent = 'AUFNAHME LÄUFT – STOPP'; } }, (lead + 0.25) * 1000); }
+    $('#btnRec').classList.add('on');
+    if (voice) {
+      $('#btnVoiceRec').classList.add('on');
+      $('#voiceRecLabel').textContent = countIn ? 'EINZÄHLEN …' : 'SING! – STOPP';
+      if (countIn) setTimeout(() => { if (recSession === session) $('#voiceRecLabel').textContent = 'SING! – STOPP'; }, (lead + 0.25) * 1000);
+    } else {
+      $('#btnRecBig').classList.add('on');
+      $('#recLabel').textContent = countIn ? 'EINZÄHLEN …' : 'AUFNAHME LÄUFT – STOPP';
+      if (countIn) { $('#btnRecBig').classList.add('counting'); setTimeout(() => { if (recSession === session) { $('#btnRecBig').classList.remove('counting'); $('#recLabel').textContent = 'AUFNAHME LÄUFT – STOPP'; } }, (lead + 0.25) * 1000); }
+    }
     meterLoop(session);
   }
 
@@ -183,6 +197,7 @@
     recSession = null;
     $('#btnRec').classList.remove('on'); $('#btnRecBig').classList.remove('on', 'counting');
     $('#recLabel').textContent = 'AUFNAHME STARTEN'; $('#meterBar').style.width = '0';
+    $('#btnVoiceRec').classList.remove('on'); $('#voiceRecLabel').textContent = 'STIMME AUFNEHMEN';
     s.stream.getTracks().forEach((t) => t.stop());
     const sr = s.ctx.sampleRate;
     const from = s.t0 + s.latency;
@@ -202,6 +217,11 @@
     let pk = 0; for (let i = 0; i < len; i++) pk = Math.max(pk, Math.abs(ch[i]));
     if (pk > 0.01) { const gn = 0.9 / pk; for (let i = 0; i < len; i++) ch[i] *= gn; }
     buffer._id = bufId++;
+    if (s.kind === 'voice') {
+      addVoiceTrack(buffer, st.bpm, s.fromBeat);
+      cursor = s.fromBeat;
+      return;
+    }
     st.rec = { buffer, bpm: st.bpm, offset: 0 };
     Editor.setWaveform(buffer);
     cursor = 0;
@@ -400,9 +420,74 @@
     toast(`${s.icon} ${s.name}` + (st.rec.buffer ? ' – Tempo deiner Aufnahme bleibt' : ` · ${s.bpm} BPM`));
   }
 
+  // ---------- Stimmen ----------
+  let trackId = 1;
+  function addVoiceTrack(buffer, bpm, offset, name) {
+    const n = st.tracks.length + 1;
+    const tr = { id: trackId++, name: name || 'Stimme ' + n, buffer, bpm, offset, vol: 0.9, on: true, fx: 'hall' };
+    st.tracks.push(tr);
+    buildVoices(); buildMixer(); changed();
+    toast('🎤 ' + tr.name + ' hinzugefügt – wähl einen Stimm-Effekt!', 3500);
+    $$('.tabs button').find((b) => b.dataset.tab === 'voices').click();
+  }
+  function buildVoices() {
+    const box = $('#voiceList'); box.innerHTML = '';
+    if (!st.tracks.length) { box.innerHTML = '<div class="voice-empty">Noch keine Stimme. Drück auf „Stimme aufnehmen“ und sing oder sprich zu deinem Song – so viele Stimmen wie du willst, jede mit eigenem Effekt.</div>'; return; }
+    st.tracks.forEach((tr) => {
+      const d = document.createElement('div'); d.className = 'vtrack';
+      const len = tr.buffer ? fmtTime(tr.buffer.duration * tr.bpm / st.bpm) : '–';
+      d.innerHTML = `<div><input type="text" value="${escapeHtml(tr.name)}"><div class="vinfo">ab Takt ${Math.floor(tr.offset / 4) + 1} · ${len}</div></div>
+        <div class="chips">${Sounds.VOICES.map((v) => `<button data-v="${v.id}" title="${v.desc}" class="${v.id === tr.fx ? 'active' : ''}">${v.icon} ${v.name}</button>`).join('')}</div>
+        <input type="range" min="0" max="1.5" step="0.01" value="${tr.vol}" title="Lautstärke">
+        <button class="mini play-from" title="Song ab dieser Stimme abspielen">▶</button>
+        <button class="mini mute ${tr.on ? '' : 'off'}">${tr.on ? 'AN' : 'STUMM'}</button>
+        <button class="mini del" title="Stimme löschen">🗑</button>`;
+      d.querySelector('input[type=text]').oninput = (e) => { tr.name = e.target.value; };
+      d.querySelector('input[type=text]').onchange = () => buildMixer();
+      d.querySelector('.chips').onclick = async (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        tr.fx = b.dataset.v;
+        d.querySelectorAll('.chips button').forEach((x) => x.classList.toggle('active', x === b));
+        if (Sounds.voiceInfo(tr.fx).pitch) { toast('🎶 Stimme wird umgerechnet …'); await new Promise((r) => setTimeout(r, 30)); Engine.voiceBuffers(st, tr); }
+        toast(Sounds.voiceInfo(tr.fx).icon + ' ' + Sounds.voiceInfo(tr.fx).name);
+        changed();
+      };
+      d.querySelector('input[type=range]').onchange = (e) => { tr.vol = +e.target.value; buildMixer(); changed(); };
+      d.querySelector('.play-from').onclick = () => { cursor = tr.offset; startPlay(tr.offset); };
+      d.querySelector('.mute').onclick = () => { tr.on = !tr.on; buildVoices(); buildMixer(); changed(); };
+      d.querySelector('.del').onclick = () => {
+        if (!confirm(`„${tr.name}“ löschen?`)) return;
+        st.tracks = st.tracks.filter((x) => x !== tr); buildVoices(); buildMixer(); changed();
+      };
+      box.appendChild(d);
+    });
+  }
+  async function loadVoiceFile() {
+    let data, name;
+    if (api) { const r = await api.openAudio(); if (!r) return; data = r.data; name = r.name; }
+    else {
+      const f = await new Promise((res) => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'audio/*'; i.onchange = () => res(i.files[0]); i.click(); });
+      if (!f) return; data = await f.arrayBuffer(); name = f.name;
+    }
+    try {
+      const buf = toMono(await new OfflineAudioContext(1, 1, 44100).decodeAudioData(data));
+      addVoiceTrack(buf, st.bpm, Math.floor(cursor / 4) * 4, name.replace(/\.[^.]+$/, ''));
+    } catch (e) { toast('Datei konnte nicht gelesen werden.'); }
+  }
+  function toMono(buf) {
+    let out = buf;
+    if (buf.numberOfChannels > 1) {
+      out = new AudioBuffer({ numberOfChannels: 1, length: buf.length, sampleRate: buf.sampleRate });
+      const d = out.getChannelData(0), a = buf.getChannelData(0), b = buf.getChannelData(1);
+      for (let i = 0; i < d.length; i++) d[i] = (a[i] + b[i]) / 2;
+    }
+    out._id = bufId++;
+    return out;
+  }
+
   // ---------- Mixer ----------
   function buildMixer() {
-    const chans = [['rec', '🎤 Aufnahme'], ['synth', '🎼 Noten-Gitarre'], ['drums', '🥁 Drums'], ['bass', '🎸 Bass']];
+    const chans = [['rec', '🎸 Gitarre (Aufnahme)'], ['synth', '🎼 Noten-Instrument'], ['drums', '🥁 Drums'], ['bass', '🎸 Bass']];
     const box = $('#mixer'); box.innerHTML = '';
     chans.forEach(([id, name]) => {
       const m = st.mix[id];
@@ -410,6 +495,13 @@
       d.innerHTML = `<div class="cname">${name}</div><input type="range" min="0" max="1.2" step="0.01" value="${m.vol}"><button class="mute ${m.on ? '' : 'off'}">${m.on ? 'AN' : 'STUMM'}</button>`;
       d.querySelector('input').onchange = (e) => { m.vol = +e.target.value; changed(); };
       d.querySelector('.mute').onclick = (e) => { m.on = !m.on; e.target.classList.toggle('off', !m.on); e.target.textContent = m.on ? 'AN' : 'STUMM'; changed(); };
+      box.appendChild(d);
+    });
+    st.tracks.forEach((tr) => {
+      const d = document.createElement('div'); d.className = 'ch';
+      d.innerHTML = `<div class="cname">${Sounds.voiceInfo(tr.fx).icon} ${escapeHtml(tr.name)}</div><input type="range" min="0" max="1.5" step="0.01" value="${tr.vol}"><button class="mute ${tr.on ? '' : 'off'}">${tr.on ? 'AN' : 'STUMM'}</button>`;
+      d.querySelector('input').onchange = (e) => { tr.vol = +e.target.value; buildVoices(); changed(); };
+      d.querySelector('.mute').onclick = () => { tr.on = !tr.on; buildVoices(); buildMixer(); changed(); };
       box.appendChild(d);
     });
     const d = document.createElement('div'); d.className = 'ch master';
@@ -531,6 +623,7 @@
   function serialize() {
     const copy = JSON.parse(JSON.stringify(Object.assign({}, st, { rec: null })));
     copy.rec = { bpm: st.rec.bpm, offset: st.rec.offset, wav: st.rec.buffer ? toB64(new Uint8Array(Analysis.encodeWav(st.rec.buffer))) : null };
+    copy.tracks = st.tracks.map((t) => ({ name: t.name, bpm: t.bpm, offset: t.offset, vol: t.vol, on: t.on, fx: t.fx, wav: toB64(new Uint8Array(Analysis.encodeWav(t.buffer))) }));
     return JSON.stringify({ app: 'colins-sound-studio', version: 1, song: copy });
   }
   async function saveProject() {
@@ -549,6 +642,11 @@
     if (wav) {
       const ctx = new OfflineAudioContext(1, 1, 44100);
       next.rec.buffer = await ctx.decodeAudioData(fromB64(wav)); next.rec.buffer._id = bufId++;
+    }
+    next.tracks = [];
+    for (const t of s.tracks || []) {
+      const b = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(fromB64(t.wav)); b._id = bufId++;
+      next.tracks.push({ id: trackId++, name: t.name, bpm: t.bpm, offset: t.offset, vol: t.vol, on: t.on !== false, fx: t.fx || 'natural', buffer: b });
     }
     Engine.stop(); st = next; cursor = 0;
     Editor.syncIds(); Editor.resetHistory(); Editor.setWaveform(st.rec.buffer);
@@ -630,6 +728,7 @@
       <li><b>Tabs:</b> unter den Noten. Auf eine Zahl klicken = andere Saite.</li>
       <li><b>Band dazu:</b> links einen Style anklicken – oder bei Drums/Bass selbst bauen. Akkorde oben in der Akkordspur ändern.</li>
       <li><b>Tempo:</b> oben einstellen oder TAP im Takt klicken. Deine Aufnahme wird mitgestreckt.</li>
+      <li><b>Stimmen:</b> Tab „Stimmen“: Kopfhörer auf, „Stimme aufnehmen“ und zum Song singen. Jede Stimme bekommt ihren eigenen Effekt: Chor, Harmonie, Roboter, Monster, Mickey, Radio …</li>
       <li><b>Sound:</b> Tab „Gitarren-Sound": Preset wählen oder Pedale an/aus treten.</li>
       <li><b>Fertig:</b> 🔥 MP3 SPEICHERN – danach direkt per Mail oder WhatsApp teilen.</li>
       <li><b>Tasten:</b> Leertaste = Play/Pause, R = Aufnahme, Pos1 = Anfang, Entf = Note löschen.</li>
@@ -646,7 +745,7 @@
     $('#guitarSound').value = st.guitar.sound; $('#fxOnRec').checked = st.guitar.fxOnRec;
     $('#btnMetro').classList.toggle('on', !!st.metronome);
     $$('[data-x]').forEach((i) => (i.checked = !!st.extras[i.dataset.x]));
-    buildSeq(); buildPedals(); markPreset(st.guitar.preset); buildMixer(); renderBassPreview();
+    buildSeq(); buildPedals(); markPreset(st.guitar.preset); buildVoices(); buildMixer(); renderBassPreview();
   }
 
   // ---------- Start ----------
@@ -674,6 +773,8 @@
     $('#btnRewind').onclick = () => { cursor = 0; if (Engine.isPlaying()) startPlay(0); Editor.scrollToBeat(0); };
     const recToggle = () => (recSession ? stopRecording() : startRecording());
     $('#btnRec').onclick = recToggle; $('#btnRecBig').onclick = recToggle;
+    $('#btnVoiceRec').onclick = () => (recSession ? stopRecording() : startRecording('voice'));
+    $('#btnVoiceLoad').onclick = loadVoiceFile;
     $('#btnLoop').onclick = () => { loop = !loop; $('#btnLoop').classList.toggle('on', loop); };
     $('#bpm').onchange = () => setBpm(+$('#bpm').value);
     $('#bpmUp').onclick = () => setBpm(st.bpm + 1); $('#bpmDown').onclick = () => setBpm(st.bpm - 1);

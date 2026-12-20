@@ -10,6 +10,8 @@ Gitarre ins Mikrofon spielen – das Studio hört zu, schreibt **Noten und Tabs*
 | 🎸 Stimmgerät | Echtzeit-Tuner mit Cent-Anzeige und Saiten-Hinweis |
 | 🎼 Noten-Erkennung | Einzeltöne (Riffs/Melodien) werden zu Noten + Tabulatur, Akkorde werden je Takt erkannt, Tempo-Erkennung |
 | ✋ Editor | Noten per Drag & Drop verschieben, Länge ziehen, Doppelklick setzt/löscht, Mehrfachauswahl, Einrasten, Transponieren, Rückgängig, Tab-Zahl anklicken = andere Saite |
+| 🎤 Stimmen | Beliebig viele Gesangs-/Sprachspuren zum laufenden Song aufnehmen oder laden, je Spur ein Stimm-Effekt: Natürlich, Konzert-Hall, Stadion-Echo, Chor, Harmonie (3 Stimmen), Doppelt, Roboter, Monster, Mickey, Altes Radio, Megafon, Alien |
+| 🎹 Instrumente | Die Noten spielen wahlweise E-Gitarre, Akustik, Palm-Mute, Synth-Lead, Klavier, Rock-Orgel, Streicher, Synth-Teppich, Bläser, Flöte oder Glocken |
 | 🥁 Drums | 16-Schritt-Sequencer mit Bassdrum, Snare, Hi-Hat, Open-Hat, Ride, Crash, Toms, Clap · 16 Rhythmen · 4 Kits · Fills · Swing |
 | 🎸 Bass | 13 Basslinien, folgt automatisch den Akkorden, 4 Bass-Sounds |
 | 🔥 Gitarren-Sound | 9 Pedale (Kompressor, Auto-Wah, Verzerrer, Amp-EQ, Chorus, Phaser, Tremolo, Echo, Hall) und 12 Presets von Clean bis Metal |
