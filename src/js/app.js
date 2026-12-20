@@ -1,0 +1,765 @@
+// Colins Sound Studio – Oberfläche
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => Array.from(document.querySelectorAll(s));
+  const api = window.studio || null; // nur in der EXE vorhanden
+
+  let st = Engine.defaultState();
+  let cursor = 0;            // Startposition in Beats
+  let loop = false;
+  let recSession = null;
+  let tuner = null;
+  let previewCtx = null;
+  let bufId = 1;
+
+  // ---------- Hilfen ----------
+  function toast(msg, ms) {
+    const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden');
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hidden'), ms || 2800);
+  }
+  function modal(html) { $('#modalBox').innerHTML = html; $('#modal').classList.remove('hidden'); return $('#modalBox'); }
+  function closeModal() { $('#modal').classList.add('hidden'); }
+  const fmtTime = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  function opt(sel, items, value) {
+    sel.innerHTML = items.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+    if (value != null) sel.value = value;
+  }
+  function preview(midi) {
+    if (!previewCtx) previewCtx = new AudioContext();
+    const g = previewCtx.createGain(); g.gain.value = 0.6; g.connect(previewCtx.destination);
+    Sounds.guitarNote(previewCtx, g, midi, previewCtx.currentTime + 0.01, 0.35, 0.8, st.guitar.sound === 'lead' ? 'lead' : 'electric');
+  }
+
+  // Änderung am Song: neu zeichnen, beim Abspielen neu einplanen
+  let refreshT = null;
+  function changed(opts) {
+    $('#bars').value = Engine.bars(st);
+    Editor.resize();
+    renderBassPreview();
+    if (Engine.isPlaying() && !(opts && opts.noRestart)) {
+      clearTimeout(refreshT);
+      refreshT = setTimeout(() => { if (Engine.isPlaying()) startPlay(Engine.position()); }, 120);
+    }
+  }
+
+  // ---------- Transport ----------
+  function startPlay(from) {
+    const total = Engine.totalBeats(st);
+    if (from >= total - 0.01) from = 0;
+    Engine.play(st, Math.max(0, from));
+    $('#btnPlay').classList.add('on'); $('#btnPlay').textContent = '⏸';
+  }
+  function pausePlay() {
+    const p = Engine.position(); Engine.stop();
+    if (p != null) cursor = Math.min(p, Engine.totalBeats(st));
+    $('#btnPlay').classList.remove('on'); $('#btnPlay').textContent = '▶';
+  }
+  function stopPlay() { Engine.stop(); cursor = 0; $('#btnPlay').classList.remove('on'); $('#btnPlay').textContent = '▶'; Editor.scrollToBeat(0); }
+  function togglePlay() { if (recSession) return stopRecording(); Engine.isPlaying() ? pausePlay() : startPlay(cursor); }
+
+  function tick() {
+    let p = cursor;
+    if (recSession && recSession.t0) p = Math.max(0, (recSession.ctx.currentTime - recSession.t0) / (60 / st.bpm));
+    else if (Engine.isPlaying()) {
+      p = Engine.position();
+      const total = Engine.totalBeats(st);
+      if (p >= total + (st.extras.ending ? 1.5 : 0.2) * (st.bpm / 60)) {
+        if (loop) { startPlay(0); p = 0; } else { Engine.stop(); cursor = 0; p = 0; $('#btnPlay').classList.remove('on'); $('#btnPlay').textContent = '▶'; }
+      }
+      if (p >= 0) Editor.scrollToBeat(p);
+    }
+    const beat = Math.max(0, p);
+    $('#lcdPos').textContent = `${Math.floor(beat / 4) + 1} . ${Math.floor(beat % 4) + 1}`;
+    $('#lcdTime').textContent = fmtTime((beat * 60) / st.bpm);
+    Editor.draw(beat);
+    // Lauflicht im Drum-Sequencer
+    const step = Math.floor((beat % 4) * 4);
+    const playing = Engine.isPlaying() || (recSession && recSession.t0);
+    $$('.seq .cell').forEach((c) => c.classList.toggle('now', !!playing && +c.dataset.step === step));
+    requestAnimationFrame(tick);
+  }
+
+  // ---------- Tempo ----------
+  function setBpm(v, keepRec) {
+    v = Math.max(40, Math.min(260, Math.round(v)));
+    if (v === st.bpm) { $('#bpm').value = v; return; }
+    const ratio = st.bpm / v;
+    // Noten bleiben auf ihren Schlägen; die Aufnahme wird mitgestreckt
+    st.bpm = v; $('#bpm').value = v;
+    if (keepRec && st.rec.buffer) st.rec.bpm = v;
+    changed();
+    return ratio;
+  }
+  const taps = [];
+  function tap() {
+    const now = performance.now();
+    if (taps.length && now - taps[taps.length - 1] > 2000) taps.length = 0;
+    taps.push(now); if (taps.length > 6) taps.shift();
+    if (taps.length >= 3) {
+      const avg = (taps[taps.length - 1] - taps[0]) / (taps.length - 1);
+      setBpm(60000 / avg); toast('Tempo: ' + st.bpm + ' BPM');
+    }
+  }
+
+  // ---------- Mikrofon ----------
+  async function listMics() {
+    try {
+      const devs = await navigator.mediaDevices.enumerateDevices();
+      const mics = devs.filter((d) => d.kind === 'audioinput');
+      const cur = $('#micSel').value;
+      $('#micSel').innerHTML = '<option value="">Standard-Mikrofon</option>' +
+        mics.filter((m) => m.deviceId && m.deviceId !== 'default').map((m, i) => `<option value="${m.deviceId}">${m.label || 'Mikrofon ' + (i + 1)}</option>`).join('');
+      $('#micSel').value = cur;
+    } catch (e) { /* egal */ }
+  }
+  async function getMic() {
+    const id = $('#micSel').value;
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { deviceId: id ? { exact: id } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }
+    });
+    listMics();
+    return stream;
+  }
+
+  // ---------- Aufnahme ----------
+  async function startRecording() {
+    if (recSession) return;
+    if (tuner) stopTuner();
+    Engine.stop(); $('#btnPlay').classList.remove('on'); $('#btnPlay').textContent = '▶';
+    let stream;
+    try { stream = await getMic(); }
+    catch (e) { toast('Kein Mikrofon gefunden oder Zugriff verweigert.', 4000); return; }
+    const ctx = new AudioContext({ latencyHint: 'interactive' });
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const sink = ctx.createGain(); sink.gain.value = 0;
+    const an = ctx.createAnalyser(); an.fftSize = 1024;
+    src.connect(proc); proc.connect(sink); sink.connect(ctx.destination); src.connect(an);
+    const session = { ctx, stream, chunks: [], t0: null, an, startTime: 0 };
+    proc.onaudioprocess = (e) => {
+      const d = e.inputBuffer.getChannelData(0);
+      session.chunks.push({ t: e.playbackTime, data: new Float32Array(d) });
+    };
+    if ($('#optMonitor').checked) {
+      const fxIn = Sounds.buildFx(ctx, ctx.destination, st.guitar.fx, st.bpm); src.connect(fxIn);
+    }
+    const spb = 60 / st.bpm;
+    const countIn = $('#optCount').checked;
+    const startAt = ctx.currentTime + 0.25;
+    const lead = countIn ? 4 * spb : 0;
+    if ($('#optBand').checked) {
+      const band = JSON.parse(JSON.stringify(Object.assign({}, st, { rec: null })));
+      band.rec = { buffer: null, bpm: st.bpm, offset: 0 }; band.notes = []; band.minBars = 64;
+      band.chords = st.chords; band.extras = Object.assign({}, st.extras, { ending: false, applause: false, vinyl: false });
+      band.mix.rec.on = false; band.mix.synth.on = false;
+      Engine.schedule(ctx, ctx.destination, band, 0, { startAt, leadIn: lead, metronome: false });
+    } else if (countIn) {
+      for (let i = 0; i < 4; i++) Sounds.drum(ctx, ctx.destination, 'sticks', startAt + i * spb, 1, 'rock');
+    }
+    session.t0 = startAt + lead;
+    session.latency = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+    recSession = session;
+    $('#btnRec').classList.add('on'); $('#btnRecBig').classList.add('on');
+    $('#recLabel').textContent = countIn ? 'EINZÄHLEN …' : 'AUFNAHME LÄUFT – STOPP';
+    if (countIn) { $('#btnRecBig').classList.add('counting'); setTimeout(() => { if (recSession === session) { $('#btnRecBig').classList.remove('counting'); $('#recLabel').textContent = 'AUFNAHME LÄUFT – STOPP'; } }, (lead + 0.25) * 1000); }
+    meterLoop(session);
+  }
+
+  function meterLoop(session) {
+    const buf = new Float32Array(session.an.fftSize);
+    const f = () => {
+      if (recSession !== session && tuner == null) { $('#meterBar').style.width = '0'; return; }
+      if (recSession !== session) return;
+      session.an.getFloatTimeDomainData(buf);
+      let pk = 0; for (let i = 0; i < buf.length; i++) pk = Math.max(pk, Math.abs(buf[i]));
+      $('#meterBar').style.width = Math.min(100, pk * 130) + '%';
+      requestAnimationFrame(f);
+    };
+    f();
+  }
+
+  async function stopRecording() {
+    const s = recSession; if (!s) return;
+    recSession = null;
+    $('#btnRec').classList.remove('on'); $('#btnRecBig').classList.remove('on', 'counting');
+    $('#recLabel').textContent = 'AUFNAHME STARTEN'; $('#meterBar').style.width = '0';
+    s.stream.getTracks().forEach((t) => t.stop());
+    const sr = s.ctx.sampleRate;
+    const from = s.t0 + s.latency;
+    const parts = [];
+    s.chunks.forEach((c) => {
+      const end = c.t + c.data.length / sr;
+      if (end <= from) return;
+      const skip = Math.max(0, Math.round((from - c.t) * sr));
+      parts.push(c.data.subarray(skip));
+    });
+    s.ctx.close();
+    const len = parts.reduce((a, p) => a + p.length, 0);
+    if (len < sr * 0.5) { toast('Aufnahme war zu kurz.'); return; }
+    const buffer = new AudioBuffer({ numberOfChannels: 1, length: len, sampleRate: sr });
+    const ch = buffer.getChannelData(0); let o = 0; parts.forEach((p) => { ch.set(p, o); o += p.length; });
+    // Lautstärke angleichen
+    let pk = 0; for (let i = 0; i < len; i++) pk = Math.max(pk, Math.abs(ch[i]));
+    if (pk > 0.01) { const gn = 0.9 / pk; for (let i = 0; i < len; i++) ch[i] *= gn; }
+    buffer._id = bufId++;
+    st.rec = { buffer, bpm: st.bpm, offset: 0 };
+    Editor.setWaveform(buffer);
+    cursor = 0;
+    await analyzeRecording();
+  }
+
+  async function analyzeRecording() {
+    if (!st.rec.buffer) { toast('Erst etwas aufnehmen oder eine Audiodatei laden.'); return; }
+    const box = modal(`<h3>Ich höre zu …</h3><p>Deine Aufnahme wird analysiert und in Noten umgewandelt.</p><div class="progress"><div id="prog"></div></div>`);
+    const prog = box.querySelector('#prog');
+    const mode = $('#recMode').value;
+    try {
+      const secPerBeat = 60 / st.rec.bpm;
+      const bars = Math.max(1, Math.ceil(st.rec.buffer.duration / (secPerBeat * 4)));
+      Editor.pushUndo();
+      if (mode === 'riff') {
+        const raw = await Analysis.transcribe(st.rec.buffer, { sensitivity: +$('#sens').value, progress: (p) => (prog.style.width = p * 80 + '%') });
+        st.notes = raw.map((n) => ({ id: Editor.newId(), midi: n.midi, start: n.t / secPerBeat + st.rec.offset, dur: Math.max(0.0625, n.dur / secPerBeat), vel: n.vel }));
+        // sanft aufs 1/16-Raster ziehen
+        st.notes.forEach((n) => { n.start = Math.max(0, Math.round(n.start * 4) / 4); n.dur = Math.max(0.25, Math.round(n.dur * 4) / 4); });
+        dedupe();
+        // ausklingende Gitarrentöne bis zur nächsten Note verlängern
+        st.notes.forEach((n, i) => {
+          const nx = st.notes[i + 1];
+          if (nx && nx.start - (n.start + n.dur) <= 0.75 && nx.start > n.start) n.dur = nx.start - n.start;
+        });
+      } else {
+        st.notes = [];
+      }
+      prog.style.width = '85%';
+      const chords = await Analysis.detectChords(st.rec.buffer, secPerBeat * 4, bars);
+      st.chords = chords;
+      prog.style.width = '100%';
+      closeModal();
+      Editor.clearSelection();
+      changed();
+      const cnt = chords.filter(Boolean).length;
+      toast(mode === 'riff' ? `🎼 ${st.notes.length} Noten und ${cnt} Akkorde erkannt` : `🎸 ${cnt} Akkorde erkannt – der Bass spielt sie mit`, 4000);
+    } catch (e) {
+      closeModal(); console.error(e); toast('Analyse fehlgeschlagen: ' + e.message, 5000);
+    }
+  }
+  function dedupe() {
+    // überlappende Noten auf gleicher Tonhöhe zusammenfassen
+    st.notes.sort((a, b) => a.start - b.start);
+    const out = [];
+    st.notes.forEach((n) => {
+      const prev = out.length && out[out.length - 1];
+      if (prev && prev.midi === n.midi && n.start <= prev.start + prev.dur + 0.01) { prev.dur = Math.max(prev.dur, n.start + n.dur - prev.start); return; }
+      if (prev && n.start < prev.start + prev.dur) prev.dur = Math.max(0.25, n.start - prev.start);
+      out.push(n);
+    });
+    st.notes = out;
+  }
+
+  async function detectTempo() {
+    if (!st.rec.buffer) { toast('Erst etwas aufnehmen.'); return; }
+    toast('Tempo wird gesucht …');
+    const bpm = await Analysis.estimateTempo(st.rec.buffer);
+    st.rec.bpm = bpm; st.bpm = bpm; $('#bpm').value = bpm;
+    await analyzeRecording();
+    toast('⏱ Erkanntes Tempo: ' + bpm + ' BPM', 4000);
+  }
+
+  // ---------- Stimmgerät ----------
+  async function startTuner() {
+    let stream; try { stream = await getMic(); } catch (e) { toast('Kein Mikrofon.'); return; }
+    const ctx = new AudioContext(); const src = ctx.createMediaStreamSource(stream);
+    const an = ctx.createAnalyser(); an.fftSize = 4096; src.connect(an);
+    tuner = { ctx, stream, an };
+    $('#tuner').classList.remove('hidden'); $('#btnTuner').classList.add('on'); $('#btnTuner').textContent = '🎸 Stimmgerät aus';
+    const buf = new Float32Array(an.fftSize);
+    let last = 0;
+    const loopT = (ts) => {
+      if (!tuner) return;
+      if (ts - last > 60) {
+        last = ts;
+        an.getFloatTimeDomainData(buf);
+        let pk = 0; for (let i = 0; i < buf.length; i++) pk = Math.max(pk, Math.abs(buf[i]));
+        $('#meterBar').style.width = Math.min(100, pk * 130) + '%';
+        const r = Analysis.detectPitch(buf, ctx.sampleRate);
+        if (r) {
+          const m = Analysis.freqToMidi(r.freq); const near = Math.round(m); const cents = Math.round((m - near) * 100);
+          $('#tunerNote').textContent = Analysis.noteName(near).replace(/\d+$/, '');
+          $('#tunerNeedle').style.left = 50 + cents + '%';
+          const ok = Math.abs(cents) <= 5;
+          $('#tuner').classList.toggle('in-tune', ok);
+          let s = Analysis.TUNING.findIndex((t) => t === near);
+          $('#tunerInfo').textContent = `${r.freq.toFixed(1)} Hz · ${cents > 0 ? '+' : ''}${cents} Cent` + (s >= 0 ? ` · ${Analysis.STRING_NAMES[s]}-Saite` : '') + (ok ? ' ✔ gestimmt!' : cents < 0 ? ' ↑ höher drehen' : ' ↓ tiefer drehen');
+        }
+      }
+      requestAnimationFrame(loopT);
+    };
+    requestAnimationFrame(loopT);
+  }
+  function stopTuner() {
+    if (!tuner) return;
+    tuner.stream.getTracks().forEach((t) => t.stop()); tuner.ctx.close(); tuner = null;
+    $('#tuner').classList.add('hidden'); $('#btnTuner').classList.remove('on'); $('#btnTuner').textContent = '🎸 Stimmgerät';
+    $('#meterBar').style.width = '0';
+  }
+
+  // ---------- Drums ----------
+  function buildSeq() {
+    const seq = $('#seq'); seq.innerHTML = '';
+    Sounds.DRUM_ROWS.forEach((r) => {
+      const l = document.createElement('div'); l.className = 'lbl'; l.textContent = '▸ ' + r.name; l.title = 'Probehören';
+      l.onclick = () => { if (!previewCtx) previewCtx = new AudioContext(); Sounds.drum(previewCtx, previewCtx.destination, r.id, previewCtx.currentTime + 0.01, 1, st.drums.kit); };
+      seq.appendChild(l);
+      for (let s = 0; s < 16; s++) {
+        const c = document.createElement('div');
+        c.className = 'cell' + (s % 4 === 0 ? ' beat' : ''); c.dataset.row = r.id; c.dataset.step = s;
+        c.onclick = () => {
+          const v = st.drums.pattern[r.id][s];
+          st.drums.pattern[r.id][s] = (v + 1) % 3;
+          st.drums.preset = '';
+          $('#drumPreset').value = '';
+          paintSeq(); changed();
+        };
+        seq.appendChild(c);
+      }
+    });
+    paintSeq();
+  }
+  function paintSeq() {
+    $$('.seq .cell').forEach((c) => {
+      const v = st.drums.pattern[c.dataset.row][+c.dataset.step];
+      c.classList.toggle('on', v === 1); c.classList.toggle('acc', v === 2);
+    });
+  }
+
+  // ---------- Bass ----------
+  function renderBassPreview() {
+    const bars = Engine.bars(st); const el = $('#bassPreview'); if (!el) return;
+    let html = '';
+    for (let b = 0; b < Math.min(bars, 32); b++) {
+      const c = Engine.chordFor(st, b);
+      html += `<span title="Takt ${b + 1}">${b + 1}: ${c ? Analysis.chordName(c) : '–'}</span>`;
+    }
+    el.innerHTML = html || '<span>Noch keine Akkorde – nimm etwas auf oder klick in die Akkordspur.</span>';
+  }
+
+  // ---------- Gitarren-Sound ----------
+  function buildPedals() {
+    const box = $('#pedals'); box.innerHTML = '';
+    Sounds.FX_LIST.forEach((f) => {
+      const p = st.guitar.fx[f.id];
+      const d = document.createElement('div'); d.className = 'pedal' + (p.on ? ' on' : '');
+      d.innerHTML = `<button class="stomp" title="Pedal an/aus treten"><span class="led"></span>${f.icon} ${f.name}</button>` +
+        f.params.map((q) => {
+          const lab = q.choices ? q.choices[Sounds.choiceIndex(f.id, q.id, p[q.id])] : '';
+          return `<label class="knob"><span>${q.name} <b class="cv">${lab}</b></span><input type="range" min="0" max="0.999" step="0.01" value="${p[q.id]}" data-p="${q.id}"></label>`;
+        }).join('');
+      d.querySelector('.stomp').onclick = () => { p.on = !p.on; markPreset(''); buildPedals(); changed(); };
+      d.querySelectorAll('input').forEach((inp) => {
+        inp.oninput = () => {
+          p[inp.dataset.p] = +inp.value;
+          const q = f.params.find((x) => x.id === inp.dataset.p);
+          if (q.choices) inp.previousElementSibling.querySelector('.cv').textContent = q.choices[Sounds.choiceIndex(f.id, q.id, +inp.value)];
+        };
+        inp.onchange = () => { if (!p.on) { p.on = true; buildPedals(); } markPreset(''); changed(); };
+      });
+      box.appendChild(d);
+    });
+  }
+  function buildAmpPresets() {
+    const box = $('#ampPresets'); box.innerHTML = '';
+    Object.keys(Patterns.GUITAR_PRESETS).forEach((name) => {
+      const b = document.createElement('button'); b.textContent = name; b.dataset.name = name;
+      b.onclick = () => { Engine.applyGuitarPreset(st, name); markPreset(name); buildPedals(); changed(); toast('🔥 Sound: ' + name); };
+      box.appendChild(b);
+    });
+    markPreset(st.guitar.preset);
+  }
+  function markPreset(name) { st.guitar.preset = name; $$('#ampPresets button').forEach((b) => b.classList.toggle('active', b.dataset.name === name)); }
+
+  // ---------- Styles ----------
+  function buildStyles() {
+    const g = $('#styleGrid'); g.innerHTML = '';
+    Patterns.STYLES.forEach((s) => {
+      const b = document.createElement('button'); b.className = 'style-btn';
+      b.innerHTML = `<span class="ic">${s.icon}</span><span>${s.name}<small>${s.bpm} BPM</small></span>`;
+      b.onclick = () => applyStyle(s, b);
+      g.appendChild(b);
+    });
+  }
+  function applyStyle(s, btn) {
+    st.drums.preset = s.drums; st.drums.pattern = Patterns.patternFromPreset(s.drums); st.drums.kit = s.kit;
+    st.bass.pattern = s.bass; st.bass.sound = s.bassSound; st.swing = s.swing;
+    Engine.applyGuitarPreset(st, s.guitar);
+    if (!st.rec.buffer) { st.bpm = s.bpm; $('#bpm').value = s.bpm; }
+    if (!st.chords.some(Boolean)) st.chords = [{ root: 4, suffix: '5' }];
+    syncUi();
+    $$('.style-btn').forEach((x) => x.classList.toggle('active', x === btn));
+    changed();
+    toast(`${s.icon} ${s.name}` + (st.rec.buffer ? ' – Tempo deiner Aufnahme bleibt' : ` · ${s.bpm} BPM`));
+  }
+
+  // ---------- Mixer ----------
+  function buildMixer() {
+    const chans = [['rec', '🎤 Aufnahme'], ['synth', '🎼 Noten-Gitarre'], ['drums', '🥁 Drums'], ['bass', '🎸 Bass']];
+    const box = $('#mixer'); box.innerHTML = '';
+    chans.forEach(([id, name]) => {
+      const m = st.mix[id];
+      const d = document.createElement('div'); d.className = 'ch';
+      d.innerHTML = `<div class="cname">${name}</div><input type="range" min="0" max="1.2" step="0.01" value="${m.vol}"><button class="mute ${m.on ? '' : 'off'}">${m.on ? 'AN' : 'STUMM'}</button>`;
+      d.querySelector('input').onchange = (e) => { m.vol = +e.target.value; changed(); };
+      d.querySelector('.mute').onclick = (e) => { m.on = !m.on; e.target.classList.toggle('off', !m.on); e.target.textContent = m.on ? 'AN' : 'STUMM'; changed(); };
+      box.appendChild(d);
+    });
+    const d = document.createElement('div'); d.className = 'ch master';
+    d.innerHTML = `<div class="cname">🔊 Master</div><input type="range" min="0" max="1.2" step="0.01" value="${st.mix.master}"><div class="cname" style="font-size:10px;color:var(--text-dim)">Limiter aktiv</div>`;
+    d.querySelector('input').onchange = (e) => { st.mix.master = +e.target.value; changed(); };
+    box.appendChild(d);
+  }
+
+  // ---------- Akkord-Auswahl ----------
+  function chordPicker(bar, x, y) {
+    const pop = $('#chordPop');
+    let html = `<div class="title">Takt ${bar + 1} – Akkord wählen</div>`;
+    Analysis.NAMES.forEach((n, i) => {
+      html += `<button data-r="${i}" data-s="">${n}</button><button data-r="${i}" data-s="m">${n}m</button><button data-r="${i}" data-s="5">${n}5</button><button data-r="${i}" data-s="7">${n}7</button>`;
+    });
+    html += `<button class="wide" data-clear="1">wie vorher</button><button class="wide" data-close="1">schließen</button>`;
+    pop.innerHTML = html;
+    pop.classList.remove('hidden');
+    const r = pop.getBoundingClientRect();
+    pop.style.left = Math.min(x, window.innerWidth - r.width - 10) + 'px';
+    pop.style.top = Math.min(y + 10, window.innerHeight - r.height - 10) + 'px';
+    pop.onclick = (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.close) { pop.classList.add('hidden'); return; }
+      while (st.chords.length <= bar) st.chords.push(null);
+      st.chords[bar] = b.dataset.clear ? null : { root: +b.dataset.r, suffix: b.dataset.s };
+      pop.classList.add('hidden'); changed();
+      if (st.chords[bar]) {
+        if (!previewCtx) previewCtx = new AudioContext();
+        const c = st.chords[bar]; const base = 40 + ((c.root - 4 + 12) % 12);
+        const ct = Analysis.CHORD_TYPES.find((t) => t.suffix === c.suffix);
+        ct.iv.forEach((iv, k) => Sounds.guitarNote(previewCtx, previewCtx.destination, base + iv + (k > 2 ? 0 : 0), previewCtx.currentTime + 0.02 + k * 0.03, 0.8, 0.5, 'electric'));
+      }
+    };
+  }
+  document.addEventListener('mousedown', (e) => { if (!e.target.closest('#chordPop') && !e.target.closest('.ed-canvas')) $('#chordPop').classList.add('hidden'); if (!e.target.closest('.menu')) $('.menu').classList.remove('open'); });
+
+  // ---------- Export & Teilen ----------
+  async function exportSong(format) {
+    if (recSession) await stopRecording();
+    pausePlay();
+    const box = modal(`<h3>Song wird gemischt …</h3><p>Drums, Bass, Gitarre und Effekte werden zu einem fertigen ${format === 'wav' ? 'WAV' : 'MP3'} gemischt.</p><div class="progress"><div id="prog"></div></div><p id="progTxt">Mischen …</p>`);
+    const prog = box.querySelector('#prog'); const txt = box.querySelector('#progTxt');
+    try {
+      prog.style.width = '10%';
+      const buf = await Engine.render(st);
+      prog.style.width = '45%';
+      let data;
+      if (format === 'wav') data = new Uint8Array(Analysis.encodeWav(buf));
+      else { txt.textContent = 'MP3 wird erstellt …'; data = await Analysis.encodeMp3(buf, 192, (p) => (prog.style.width = 45 + p * 50 + '%')); }
+      prog.style.width = '100%';
+      const name = (st.name || 'Mein Song') + (format === 'wav' ? '.wav' : '.mp3');
+      let path = null;
+      if (api) {
+        path = await api.saveSong(st.name, data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
+        if (!path) { closeModal(); return; }
+      } else {
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: format === 'wav' ? 'audio/wav' : 'audio/mpeg' }));
+        a.download = name; a.click();
+      }
+      showShare(path, name, data, format, buf.duration);
+    } catch (e) {
+      console.error(e); closeModal(); toast('Export fehlgeschlagen: ' + e.message, 5000);
+    }
+  }
+
+  function showShare(path, name, data, format, dur) {
+    const canWebShare = (() => {
+      try { return !!navigator.canShare && navigator.canShare({ files: [new File([data], name, { type: 'audio/mpeg' })] }); } catch (e) { return false; }
+    })();
+    const box = modal(`
+      <h3>Rock on! 🤘</h3>
+      <p>Dein Song <b>${escapeHtml(st.name)}</b> (${fmtTime(dur)}) ist fertig${path ? ' und gespeichert unter:' : '.'}</p>
+      ${path ? `<div class="path">${escapeHtml(path)}</div>` : ''}
+      <div class="share-grid">
+        ${canWebShare ? '<button data-s="native">📤 Teilen …<small>Windows-Teilen-Fenster</small></button>' : ''}
+        <button data-s="mail">✉️ Per E-Mail<small>Mail öffnet sich, Song mit Strg+V anhängen</small></button>
+        <button data-s="whatsapp">💬 WhatsApp<small>WhatsApp öffnet sich, Song mit Strg+V einfügen</small></button>
+        <button data-s="copy">📋 Datei kopieren<small>überall mit Strg+V einfügen (Discord, Teams …)</small></button>
+        <button data-s="folder">📂 Ordner öffnen<small>Song im Explorer zeigen</small></button>
+        <button data-s="play">▶ Anhören<small>fertige Datei abspielen</small></button>
+      </div>
+      <div class="modal-actions"><button class="btn primary" data-s="close">Fertig</button></div>`);
+    let audio = null;
+    box.onclick = async (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      const s = b.dataset.s;
+      const text = `Hör dir meinen neuen Song „${st.name}" an – gemacht mit Colins Sound Studio! 🤘🎸`;
+      if (s === 'close') { if (audio) audio.pause(); closeModal(); return; }
+      if (s === 'play') {
+        if (audio) { audio.pause(); audio = null; b.firstChild.textContent = '▶ Anhören'; return; }
+        audio = new Audio(URL.createObjectURL(new Blob([data], { type: format === 'wav' ? 'audio/wav' : 'audio/mpeg' }))); audio.play(); b.firstChild.textContent = '⏸ Pause'; return;
+      }
+      if (s === 'native') {
+        try { await navigator.share({ files: [new File([data], name, { type: 'audio/mpeg' })], title: st.name, text }); } catch (err) { /* abgebrochen */ }
+        return;
+      }
+      if (!api || !path) { toast('Teilen geht nur in der installierten App.'); return; }
+      if (s === 'folder') { api.showInFolder(path); return; }
+      if (s === 'copy') { await api.copyFile(path); toast('📋 Song kopiert – jetzt mit Strg+V einfügen'); return; }
+      if (s === 'mail') {
+        await api.copyFile(path);
+        api.openExternal(`mailto:?subject=${encodeURIComponent('Mein Song: ' + st.name)}&body=${encodeURIComponent(text + '\n\n(Die MP3-Datei hängt an.)')}`);
+        toast('✉️ Mail öffnet sich – Song mit Strg+V als Anhang einfügen', 5000); return;
+      }
+      if (s === 'whatsapp') {
+        await api.copyFile(path);
+        api.openExternal('https://wa.me/?text=' + encodeURIComponent(text));
+        toast('💬 WhatsApp öffnet sich – Chat wählen und Song mit Strg+V einfügen', 6000); return;
+      }
+    };
+  }
+  const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // ---------- Projekt ----------
+  function toB64(u8) { let s = ''; const ch = 0x8000; for (let i = 0; i < u8.length; i += ch) s += String.fromCharCode.apply(null, u8.subarray(i, i + ch)); return btoa(s); }
+  function fromB64(b) { const s = atob(b); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; }
+
+  function serialize() {
+    const copy = JSON.parse(JSON.stringify(Object.assign({}, st, { rec: null })));
+    copy.rec = { bpm: st.rec.bpm, offset: st.rec.offset, wav: st.rec.buffer ? toB64(new Uint8Array(Analysis.encodeWav(st.rec.buffer))) : null };
+    return JSON.stringify({ app: 'colins-sound-studio', version: 1, song: copy });
+  }
+  async function saveProject() {
+    const json = serialize();
+    if (api) { const p = await api.saveProject(st.name, json); if (p) toast('💾 Projekt gespeichert'); }
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json])); a.download = st.name + '.colin'; a.click(); }
+  }
+  async function loadProject(json) {
+    const obj = JSON.parse(json);
+    if (!obj || obj.app !== 'colins-sound-studio') throw new Error('Keine Colins-Sound-Studio-Datei');
+    const s = obj.song; const base = Engine.defaultState();
+    const next = Object.assign(base, s);
+    next.mix = Object.assign(base.mix, s.mix); next.extras = Object.assign(Engine.defaultState().extras, s.extras);
+    const wav = s.rec && s.rec.wav;
+    next.rec = { buffer: null, bpm: (s.rec && s.rec.bpm) || s.bpm, offset: (s.rec && s.rec.offset) || 0 };
+    if (wav) {
+      const ctx = new OfflineAudioContext(1, 1, 44100);
+      next.rec.buffer = await ctx.decodeAudioData(fromB64(wav)); next.rec.buffer._id = bufId++;
+    }
+    Engine.stop(); st = next; cursor = 0;
+    Editor.syncIds(); Editor.resetHistory(); Editor.setWaveform(st.rec.buffer);
+    syncUi(); changed();
+    toast('📂 ' + st.name + ' geladen');
+  }
+  async function importAudio() {
+    let data, name;
+    if (api) { const r = await api.openAudio(); if (!r) return; data = r.data; name = r.name; }
+    else {
+      const f = await new Promise((res) => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'audio/*'; i.onchange = () => res(i.files[0]); i.click(); });
+      if (!f) return; data = await f.arrayBuffer(); name = f.name;
+    }
+    try {
+      const ctx = new OfflineAudioContext(1, 1, 44100);
+      let buf = await ctx.decodeAudioData(data);
+      if (buf.numberOfChannels > 1) {
+        const m = new AudioBuffer({ numberOfChannels: 1, length: buf.length, sampleRate: buf.sampleRate });
+        const d = m.getChannelData(0), a = buf.getChannelData(0), b = buf.getChannelData(1);
+        for (let i = 0; i < d.length; i++) d[i] = (a[i] + b[i]) / 2;
+        buf = m;
+      }
+      buf._id = bufId++;
+      st.name = name.replace(/\.[^.]+$/, ''); $('#songName').value = st.name;
+      const bpm = await Analysis.estimateTempo(buf);
+      st.bpm = bpm; $('#bpm').value = bpm;
+      st.rec = { buffer: buf, bpm, offset: 0 };
+      Editor.setWaveform(buf);
+      await analyzeRecording();
+    } catch (e) { toast('Datei konnte nicht gelesen werden.'); }
+  }
+  function newSong() {
+    if ((st.notes.length || st.rec.buffer) && !confirm('Neuen Song anfangen? Nicht gespeicherte Änderungen gehen verloren.')) return;
+    Engine.stop(); const theme = document.body.dataset.theme;
+    st = Engine.defaultState(); cursor = 0; Editor.resetHistory(); Editor.setWaveform(null);
+    document.body.dataset.theme = theme; syncUi(); changed();
+  }
+
+  // ---------- Updates ----------
+  function setupUpdates() {
+    if (!api) return;
+    let available = null;
+    api.onUpdate((s) => {
+      if (s.state === 'available') { available = s.version; $('#btnUpdate').classList.add('has-update'); $('#btnUpdate').textContent = '⬇ Update ' + s.version; if (updateBox()) showUpdate(s); }
+      else if (updateBox()) showUpdate(s);
+    });
+    $('#btnUpdate').onclick = async () => {
+      if (available) return showUpdate({ state: 'available', version: available });
+      showUpdate({ state: 'checking' });
+      const r = await api.checkUpdate();
+      if (r.state === 'dev') showUpdate({ state: 'dev' });
+      if (r.state === 'error') showUpdate(r);
+    };
+  }
+  const updateBox = () => !$('#modal').classList.contains('hidden') && $('#modalBox').dataset.kind === 'update';
+  async function showUpdate(s) {
+    const info = api ? await api.info() : { version: '?' };
+    let body = '';
+    if (s.state === 'checking') body = '<p>Suche auf GitHub nach einer neuen Version …</p><div class="progress"><div style="width:30%"></div></div>';
+    if (s.state === 'none') body = `<p>Du hast schon die neueste Version (${info.version}). 🤘</p>`;
+    if (s.state === 'dev') body = '<p>Updates funktionieren nur in der installierten EXE.</p>';
+    if (s.state === 'error') body = `<p>Update-Suche hat nicht geklappt:</p><div class="path">${escapeHtml(s.message || '')}</div>`;
+    if (s.state === 'available') body = `<p>Neue Version <b>${s.version}</b> ist da! (Du hast ${info.version})</p><div class="modal-actions"><button class="btn primary" id="updGo">⬇ Jetzt installieren</button></div>`;
+    if (s.state === 'downloading') body = `<p>Lade Update … ${s.percent}%</p><div class="progress"><div style="width:${s.percent}%"></div></div>`;
+    if (s.state === 'ready') body = `<p>Update ${s.version} ist geladen. Die App startet jetzt neu.</p><div class="modal-actions"><button class="btn primary" id="updInstall">🔄 Neu starten &amp; installieren</button></div>`;
+    const box = modal(`<h3>Update</h3><p style="margin-top:-6px">Installierte Version: ${info.version}</p>${body}<div class="modal-actions"><button class="btn" id="updClose">Schließen</button></div>`);
+    box.dataset.kind = 'update';
+    box.querySelector('#updClose').onclick = () => { box.dataset.kind = ''; closeModal(); };
+    const go = box.querySelector('#updGo'); if (go) go.onclick = () => { showUpdate({ state: 'downloading', percent: 0 }); api.downloadUpdate(); };
+    const ins = box.querySelector('#updInstall'); if (ins) ins.onclick = () => api.installUpdate();
+    if (s.state === 'ready') setTimeout(() => { if (updateBox()) api.installUpdate(); }, 4000);
+  }
+
+  function showHelp() {
+    modal(`<h3>So geht's</h3><ol class="help-list">
+      <li><b>Stimmen:</b> Stimmgerät an, jede Saite anspielen bis es grün wird.</li>
+      <li><b>Aufnehmen:</b> roten Knopf drücken (oder Taste R), nach dem Einzählen losspielen, nochmal drücken zum Stoppen.</li>
+      <li><b>Noten:</b> werden automatisch erkannt. Ziehen = verschieben, rechten Rand ziehen = Länge, Doppelklick = Note setzen/löschen, Pfeiltasten = verschieben, Strg+Z = rückgängig.</li>
+      <li><b>Tabs:</b> unter den Noten. Auf eine Zahl klicken = andere Saite.</li>
+      <li><b>Band dazu:</b> links einen Style anklicken – oder bei Drums/Bass selbst bauen. Akkorde oben in der Akkordspur ändern.</li>
+      <li><b>Tempo:</b> oben einstellen oder TAP im Takt klicken. Deine Aufnahme wird mitgestreckt.</li>
+      <li><b>Sound:</b> Tab „Gitarren-Sound": Preset wählen oder Pedale an/aus treten.</li>
+      <li><b>Fertig:</b> 🔥 MP3 SPEICHERN – danach direkt per Mail oder WhatsApp teilen.</li>
+      <li><b>Tasten:</b> Leertaste = Play/Pause, R = Aufnahme, Pos1 = Anfang, Entf = Note löschen.</li>
+    </ol><div class="modal-actions"><button class="btn primary" id="hClose">Los geht's! 🤘</button></div>`);
+    $('#hClose').onclick = closeModal;
+  }
+
+  // ---------- UI synchronisieren ----------
+  function syncUi() {
+    $('#songName').value = st.name; $('#bpm').value = st.bpm; $('#bars').value = Engine.bars(st);
+    $('#drumPreset').value = st.drums.preset || ''; $('#drumKit').value = st.drums.kit;
+    $('#fillEvery').value = st.drums.fillEvery; $('#crashEvery').value = st.drums.crashEvery; $('#swing').value = st.swing;
+    $('#bassPattern').value = st.bass.pattern; $('#bassSound').value = st.bass.sound; $('#bassOct').value = st.bass.octave;
+    $('#guitarSound').value = st.guitar.sound; $('#fxOnRec').checked = st.guitar.fxOnRec;
+    $('#btnMetro').classList.toggle('on', !!st.metronome);
+    $$('[data-x]').forEach((i) => (i.checked = !!st.extras[i.dataset.x]));
+    buildSeq(); buildPedals(); markPreset(st.guitar.preset); buildMixer(); renderBassPreview();
+  }
+
+  // ---------- Start ----------
+  function init() {
+    // Auswahllisten
+    opt($('#drumPreset'), [['', '— eigener —']].concat(Object.keys(Patterns.DRUMS).map((k) => [k, k])));
+    opt($('#drumKit'), Object.entries(Sounds.KITS).map(([k, v]) => [k, v.name]));
+    opt($('#bassPattern'), Object.keys(Patterns.BASS).map((k) => [k, k]));
+    opt($('#bassSound'), Object.entries(Sounds.BASS_SOUNDS).map(([k, v]) => [k, v.name]));
+    opt($('#guitarSound'), Object.entries(Sounds.GUITAR_SOUNDS).map(([k, v]) => [k, v.name]));
+    opt($('#themeSel'), Patterns.THEMES.map((t) => [t.id, '🎨 ' + t.name]));
+    const savedTheme = localStorage.getItem('css-theme') || 'fire';
+    document.body.dataset.theme = savedTheme; $('#themeSel').value = savedTheme;
+
+    Editor.init($('#editor'), () => st, {
+      onChange: () => changed(),
+      onSeek: (b) => { cursor = b; if (Engine.isPlaying()) startPlay(b); else Editor.draw(b); },
+      onPreview: preview,
+      onChord: chordPicker
+    });
+
+    // Transport
+    $('#btnPlay').onclick = togglePlay;
+    $('#btnStop').onclick = () => { if (recSession) stopRecording(); stopPlay(); };
+    $('#btnRewind').onclick = () => { cursor = 0; if (Engine.isPlaying()) startPlay(0); Editor.scrollToBeat(0); };
+    const recToggle = () => (recSession ? stopRecording() : startRecording());
+    $('#btnRec').onclick = recToggle; $('#btnRecBig').onclick = recToggle;
+    $('#btnLoop').onclick = () => { loop = !loop; $('#btnLoop').classList.toggle('on', loop); };
+    $('#bpm').onchange = () => setBpm(+$('#bpm').value);
+    $('#bpmUp').onclick = () => setBpm(st.bpm + 1); $('#bpmDown').onclick = () => setBpm(st.bpm - 1);
+    $('#btnTap').onclick = tap;
+    $('#btnMetro').onclick = () => { st.metronome = !st.metronome; $('#btnMetro').classList.toggle('on', st.metronome); changed(); };
+    $('#songName').oninput = () => (st.name = $('#songName').value);
+    $('#themeSel').onchange = () => { document.body.dataset.theme = $('#themeSel').value; localStorage.setItem('css-theme', $('#themeSel').value); Editor.draw(); };
+    $('#btnExport').onclick = () => exportSong('mp3');
+
+    // Menü
+    $('#btnMenu').onclick = () => $('.menu').classList.toggle('open');
+    $('#menuList').onclick = async (e) => {
+      const a = e.target.closest('button') && e.target.closest('button').dataset.act; if (!a) return;
+      $('.menu').classList.remove('open');
+      if (a === 'new') newSong();
+      if (a === 'save') saveProject();
+      if (a === 'wav') exportSong('wav');
+      if (a === 'import') importAudio();
+      if (a === 'help') showHelp();
+      if (a === 'open') {
+        try {
+          let json;
+          if (api) json = await api.openProject();
+          else json = await new Promise((res) => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.colin'; i.onchange = async () => res(i.files[0] ? await i.files[0].text() : null); i.click(); });
+          if (json) await loadProject(json);
+        } catch (err) { toast('Projekt konnte nicht geöffnet werden: ' + err.message, 5000); }
+      }
+    };
+
+    // Aufnahme-Panel
+    $('#btnAnalyze').onclick = analyzeRecording;
+    $('#btnTempo').onclick = detectTempo;
+    $('#btnTuner').onclick = () => (tuner ? stopTuner() : startTuner());
+    navigator.mediaDevices && navigator.mediaDevices.addEventListener && navigator.mediaDevices.addEventListener('devicechange', listMics);
+    listMics();
+
+    // Editor-Werkzeuge
+    $('#gridSel').onchange = () => Editor.setGrid(+$('#gridSel').value);
+    $('#btnQuant').onclick = () => Editor.quantize();
+    $('#btnTrUp').onclick = () => Editor.transpose(1); $('#btnTrDown').onclick = () => Editor.transpose(-1);
+    $('#btnDel').onclick = () => Editor.deleteSelected();
+    $('#btnUndo').onclick = () => Editor.undo(); $('#btnRedo').onclick = () => Editor.redo();
+    $('#btnZoomIn').onclick = () => Editor.zoom(1.25); $('#btnZoomOut').onclick = () => Editor.zoom(0.8);
+    $('#bars').onchange = () => { st.minBars = Math.max(1, Math.min(400, +$('#bars').value || 8)); changed(); };
+
+    // Tabs
+    $$('.tabs button').forEach((b) => (b.onclick = () => {
+      $$('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
+      $$('.tab-body').forEach((t) => t.classList.toggle('hidden', t.id !== 'tab-' + b.dataset.tab));
+    }));
+
+    // Drums
+    $('#drumPreset').onchange = () => { const v = $('#drumPreset').value; if (!v) return; st.drums.preset = v; st.drums.pattern = Patterns.patternFromPreset(v); paintSeq(); changed(); };
+    $('#drumKit').onchange = () => { st.drums.kit = $('#drumKit').value; changed(); };
+    $('#fillEvery').onchange = () => { st.drums.fillEvery = +$('#fillEvery').value; changed(); };
+    $('#crashEvery').onchange = () => { st.drums.crashEvery = +$('#crashEvery').value; changed(); };
+    $('#swing').onchange = () => { st.swing = +$('#swing').value; changed(); };
+    // Bass
+    $('#bassPattern').onchange = () => { st.bass.pattern = $('#bassPattern').value; if (!st.chords.some(Boolean) && st.bass.pattern !== 'Aus') { st.chords = [{ root: 4, suffix: '5' }]; toast('Kein Akkord da – Bass spielt erstmal E. Ändern in der Akkordspur.'); } changed(); };
+    $('#bassSound').onchange = () => { st.bass.sound = $('#bassSound').value; changed(); };
+    $('#bassOct').onchange = () => { st.bass.octave = +$('#bassOct').value; changed(); };
+    // Gitarre
+    $('#guitarSound').onchange = () => { st.guitar.sound = $('#guitarSound').value; changed(); };
+    $('#fxOnRec').onchange = () => { st.guitar.fxOnRec = $('#fxOnRec').checked; changed(); };
+    buildAmpPresets();
+    // Extras
+    $$('[data-x]').forEach((i) => (i.onchange = () => { st.extras[i.dataset.x] = i.checked; changed(); }));
+
+    buildStyles();
+    syncUi();
+    setupUpdates();
+
+    // Tastatur
+    window.addEventListener('keydown', (e) => {
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+      if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+      if (e.key === 'r' || e.key === 'R') { if (!e.ctrlKey) recToggle(); }
+      if (e.key === 'Home') { cursor = 0; if (Engine.isPlaying()) startPlay(0); Editor.scrollToBeat(0); }
+      if (e.key === 'Escape') { closeModal(); $('#chordPop').classList.add('hidden'); }
+    });
+
+    if (api) api.info().then((i) => { document.title = 'Colins Sound Studio ' + i.version; });
+    if (!localStorage.getItem('css-seen-help')) { localStorage.setItem('css-seen-help', '1'); showHelp(); }
+    requestAnimationFrame(tick);
+  }
+
+  window.addEventListener('DOMContentLoaded', init);
+  window.__css = { get state() { return st; }, loadProject, serialize, exportSong, Engine, analyzeRecording, setState: (s) => { st = s; syncUi(); changed(); } };
+})();

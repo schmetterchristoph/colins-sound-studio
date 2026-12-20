@@ -1,0 +1,54 @@
+name: Windows-EXE bauen & veröffentlichen
+
+# Jede Änderung auf main baut die EXE. Ist die Version in package.json neu,
+# wird sie als GitHub-Release veröffentlicht – der Update-Knopf in der App findet sie dann.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Version prüfen
+        id: ver
+        shell: bash
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null 2>&1; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "Version $V gibt es schon – baue nur, ohne zu veröffentlichen."
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: EXE bauen und als Release veröffentlichen
+        if: steps.ver.outputs.release == 'true'
+        run: npx electron-builder --win --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: EXE bauen (ohne Veröffentlichung)
+        if: steps.ver.outputs.release != 'true'
+        run: npx electron-builder --win --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Colins-Sound-Studio-${{ steps.ver.outputs.version }}
+          path: dist/*.exe

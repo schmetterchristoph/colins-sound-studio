@@ -1,0 +1,46 @@
+# 🎸⚡ Colins Sound Studio
+
+Gitarre ins Mikrofon spielen – das Studio hört zu, schreibt **Noten und Tabs**, legt **Drums, Bass und Hi-Hat** darunter, gibt der Gitarre einen **Rock-Sound** und speichert alles als **fertiges MP3**, das man direkt per Mail oder WhatsApp verschicken kann.
+
+## Funktionen
+
+| Bereich | Was geht |
+|---|---|
+| 🎤 Aufnahme | Mikrofon wählen, 1-2-3-4 einzählen, optional mit Drums & Bass mitspielen, Mithören mit Effekten, Pegelanzeige |
+| 🎸 Stimmgerät | Echtzeit-Tuner mit Cent-Anzeige und Saiten-Hinweis |
+| 🎼 Noten-Erkennung | Einzeltöne (Riffs/Melodien) werden zu Noten + Tabulatur, Akkorde werden je Takt erkannt, Tempo-Erkennung |
+| ✋ Editor | Noten per Drag & Drop verschieben, Länge ziehen, Doppelklick setzt/löscht, Mehrfachauswahl, Einrasten, Transponieren, Rückgängig, Tab-Zahl anklicken = andere Saite |
+| 🥁 Drums | 16-Schritt-Sequencer mit Bassdrum, Snare, Hi-Hat, Open-Hat, Ride, Crash, Toms, Clap · 16 Rhythmen · 4 Kits · Fills · Swing |
+| 🎸 Bass | 13 Basslinien, folgt automatisch den Akkorden, 4 Bass-Sounds |
+| 🔥 Gitarren-Sound | 9 Pedale (Kompressor, Auto-Wah, Verzerrer, Amp-EQ, Chorus, Phaser, Tremolo, Echo, Hall) und 12 Presets von Clean bis Metal |
+| 🤘 Band-Styles | Hard Rock, Metal, Punk, Blues, Rock'n'Roll, Grunge, Funk, Disco, Reggae, Surf, Ballade, Trap – ein Klick stellt alles ein |
+| ⏱ Tempo | 40–260 BPM, TAP-Tempo, Metronom; die Aufnahme wird ohne Tonhöhenänderung mitgestreckt |
+| 💥 Extras | Einzähler, Crash zum Start, Schlussschlag, Applaus, Vinyl-Knistern, Fade-Out |
+| 💾 Export | MP3 (192 kbit/s) oder WAV, Projekt speichern/öffnen (.colin), Audiodatei laden |
+| 📤 Teilen | Per E-Mail, WhatsApp, Datei kopieren (Strg+V überall einfügen), Ordner öffnen |
+| 🎨 Optik | 6 Themes: Feuer, Neon Metal, Blutrot, Vintage Amp, Chrom & Blitz, Toxic Grün |
+| ⟳ Updates | Update-Knopf lädt neue Versionen direkt von GitHub und installiert sie |
+
+## Installieren
+
+Unter **Releases** die Datei `Colins-Sound-Studio-Setup-x.y.z.exe` herunterladen und starten.
+
+## Neue Version veröffentlichen
+
+1. Änderungen machen.
+2. In `package.json` die `version` hochzählen (z. B. `1.0.0` → `1.0.1`).
+3. Auf `main` pushen.
+
+GitHub Actions baut die EXE und veröffentlicht sie als Release. In der App findet der **⟳ Update**-Knopf die neue Version und installiert sie.
+
+> Damit der Update-Knopf ohne Anmeldung auf die Releases zugreifen kann, muss das Repository **öffentlich** sein.
+
+## Entwickeln
+
+```bash
+npm install
+npm start        # App starten
+npm run dist     # Windows-EXE lokal bauen (dist/)
+```
+
+Technik: Electron, Web Audio API, lamejs (MP3), electron-updater. Schriften: Metal Mania & Oswald (SIL Open Font License).

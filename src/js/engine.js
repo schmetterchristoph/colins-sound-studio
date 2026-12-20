@@ -1,0 +1,220 @@
+// Song-Modell, Abspielen und Rendern
+(function () {
+  const E = {};
+  const BUF = { createBuffer: (c, l, sr) => new AudioBuffer({ numberOfChannels: c, length: l, sampleRate: sr }) };
+
+  E.defaultState = function () {
+    const fx = {};
+    Sounds.FX_LIST.forEach((f) => { fx[f.id] = { on: false }; f.params.forEach((p) => (fx[f.id][p.id] = p.def)); });
+    const st = {
+      name: 'Mein Song',
+      bpm: 120,
+      minBars: 8,
+      swing: 0,
+      rec: { buffer: null, bpm: 120, offset: 0 },
+      notes: [],
+      chords: [],
+      drums: { preset: 'Rock Beat', kit: 'rock', pattern: Patterns.patternFromPreset('Rock Beat'), fillEvery: 4, crashEvery: 4 },
+      bass: { pattern: 'Achtel Rock', sound: 'finger', octave: 0 },
+      guitar: { sound: 'electric', preset: 'Hard Rock', fx, fxOnRec: true },
+      mix: {
+        rec: { vol: 0.9, on: true },
+        synth: { vol: 0.55, on: true },
+        drums: { vol: 0.8, on: true },
+        bass: { vol: 0.75, on: true },
+        master: 0.85
+      },
+      extras: { countIn: false, crashStart: true, ending: true, applause: false, vinyl: false, fadeOut: false },
+      metronome: false
+    };
+    E.applyGuitarPreset(st, 'Hard Rock');
+    return st;
+  };
+
+  E.applyGuitarPreset = function (st, name) {
+    const pr = Patterns.GUITAR_PRESETS[name] || {};
+    Sounds.FX_LIST.forEach((f) => {
+      const base = { on: false };
+      f.params.forEach((p) => (base[p.id] = p.def));
+      st.guitar.fx[f.id] = Object.assign(base, pr[f.id] || {});
+    });
+    st.guitar.preset = name;
+  };
+
+  E.recBeats = (st) => (st.rec.buffer ? (st.rec.buffer.duration * st.rec.bpm) / 60 + st.rec.offset : 0);
+  E.contentBeats = function (st) {
+    let b = E.recBeats(st);
+    st.notes.forEach((n) => { b = Math.max(b, n.start + n.dur); });
+    return b;
+  };
+  E.bars = (st) => Math.max(st.minBars, Math.ceil(E.contentBeats(st) / 4 - 0.02));
+  E.totalBeats = (st) => E.bars(st) * 4;
+
+  // gestreckte Aufnahme (Tempo geändert, Tonhöhe bleibt)
+  let stretchKey = null, stretchBuf = null;
+  E.stretched = function (st) {
+    const b = st.rec.buffer; if (!b) return null;
+    const ratio = st.rec.bpm / st.bpm;
+    if (Math.abs(ratio - 1) < 0.002) return b;
+    const key = b.length + ':' + b.sampleRate + ':' + ratio.toFixed(4) + ':' + (b._id || 0);
+    if (key !== stretchKey) { stretchBuf = Analysis.timeStretch(BUF, b, ratio); stretchKey = key; }
+    return stretchBuf;
+  };
+
+  function chordFor(st, bar) {
+    let c = st.chords[bar];
+    if (c === undefined || c === null) {
+      // nächstbesten vorherigen Akkord nehmen
+      for (let b = bar - 1; b >= 0; b--) if (st.chords[b]) return st.chords[b];
+      for (let b = bar + 1; b < st.chords.length; b++) if (st.chords[b]) return st.chords[b];
+      return null;
+    }
+    return c;
+  }
+  E.chordFor = chordFor;
+
+  // Plant den ganzen Song in einem AudioContext ein
+  E.schedule = function (ctx, dest, st, fromBeat, opts) {
+    opts = opts || {};
+    const spb = 60 / st.bpm;
+    const bars = E.bars(st);
+    const endBeat = bars * 4;
+    const lead = opts.leadIn || 0; // Sekunden vor Beat 0 (Einzähler im Export)
+    const t0 = (opts.startAt || ctx.currentTime + 0.12) + lead;
+    const T = (beat) => t0 + (beat - fromBeat) * spb;
+
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -6; limiter.knee.value = 4; limiter.ratio.value = 12; limiter.attack.value = 0.003; limiter.release.value = 0.2;
+    const master = ctx.createGain(); master.gain.value = st.mix.master;
+    master.connect(limiter); limiter.connect(dest);
+    if (st.extras.fadeOut && opts.exportMode) {
+      const fs = T(Math.max(fromBeat, endBeat - 8));
+      master.gain.setValueAtTime(st.mix.master, fs);
+      master.gain.linearRampToValueAtTime(0.0001, T(endBeat) + 1.5);
+    }
+    const bus = (m) => { const g = ctx.createGain(); g.gain.value = m.on ? m.vol : 0; g.connect(master); return g; };
+    const drumBus = bus(st.mix.drums), bassBus = bus(st.mix.bass);
+    const recBus = bus(st.mix.rec), synthBus = bus(st.mix.synth);
+
+    // Einzähler
+    if (lead > 0) {
+      for (let i = 0; i < 4; i++) Sounds.drum(ctx, drumBus, 'sticks', t0 - lead + i * spb, 1, st.drums.kit);
+    }
+
+    // --- Drums ---
+    const pat = st.drums.pattern;
+    const swingOff = (step) => (step % 4 === 2 ? st.swing * spb / 6 : step % 2 === 1 ? st.swing * spb / 12 : 0);
+    for (let bar = 0; bar < bars; bar++) {
+      const fill = st.drums.fillEvery > 0 && (bar + 1) % st.drums.fillEvery === 0 && bar < bars - 1;
+      for (let step = 0; step < 16; step++) {
+        const beat = bar * 4 + step / 4;
+        if (beat < fromBeat - 0.001) continue;
+        const t = T(beat) + swingOff(step);
+        if (fill && step >= 12) {
+          const fillSeq = ['snare', 'snare', 'tom1', 'tom2'];
+          Sounds.drum(ctx, drumBus, fillSeq[step - 12], t, 1, st.drums.kit);
+          if (step === 12) Sounds.drum(ctx, drumBus, 'kick', t, 1, st.drums.kit);
+          continue;
+        }
+        Sounds.DRUM_ROWS.forEach((r) => {
+          let v = pat[r.id] && pat[r.id][step];
+          if (r.id === 'crash' && step === 0) {
+            const phrase = st.drums.crashEvery > 0 && bar % st.drums.crashEvery === 0;
+            if (bar === 0) v = st.extras.crashStart ? 2 : 0;
+            else if (phrase) v = Math.max(v || 0, 2);
+            else v = 0;
+          }
+          if (v) Sounds.drum(ctx, drumBus, r.id, t, v === 2 ? 1.15 : 0.8, st.drums.kit);
+        });
+      }
+    }
+    if (st.extras.ending && endBeat >= fromBeat) {
+      Sounds.drum(ctx, drumBus, 'crash', T(endBeat), 1.2, st.drums.kit);
+      Sounds.drum(ctx, drumBus, 'kick', T(endBeat), 1.2, st.drums.kit);
+    }
+
+    // --- Bass ---
+    const bp = Patterns.BASS[st.bass.pattern] || [];
+    for (let bar = 0; bar < bars; bar++) {
+      const c = chordFor(st, bar);
+      if (!c) continue;
+      const root = 28 + ((c.root - 4 + 12) % 12) + st.bass.octave * 12;
+      const minor = Analysis.chordIsMinor(c);
+      bp.forEach(([step, iv, len]) => {
+        const beat = bar * 4 + step / 4;
+        if (beat < fromBeat - 0.001) return;
+        Sounds.bass(ctx, bassBus, root + Patterns.interval(iv, minor), T(beat) + swingOff(step), (len / 4) * spb * 0.92, 0.9, st.bass.sound);
+      });
+    }
+    if (st.extras.ending && bp.length && endBeat >= fromBeat) {
+      const c = chordFor(st, bars - 1);
+      if (c) Sounds.bass(ctx, bassBus, 28 + ((c.root - 4 + 12) % 12) + st.bass.octave * 12, T(endBeat), 1.8, 1, st.bass.sound);
+    }
+
+    // --- Gitarre: Aufnahme + Noten ---
+    const fxRec = st.guitar.fxOnRec ? Sounds.buildFx(ctx, recBus, st.guitar.fx, st.bpm) : recBus;
+    const rb = E.stretched(st);
+    if (rb) {
+      const startBeat = st.rec.offset;
+      const src = ctx.createBufferSource(); src.buffer = rb; src.connect(fxRec);
+      if (fromBeat <= startBeat) src.start(T(startBeat));
+      else {
+        const off = (fromBeat - startBeat) * spb;
+        if (off < rb.duration) src.start(T(fromBeat), off);
+      }
+    }
+    if (st.notes.length) {
+      const fxSyn = Sounds.buildFx(ctx, synthBus, st.guitar.fx, st.bpm);
+      st.notes.forEach((n) => {
+        if (n.start + n.dur <= fromBeat) return;
+        const s = Math.max(n.start, fromBeat);
+        Sounds.guitarNote(ctx, fxSyn, n.midi, T(s), (n.start + n.dur - s) * spb, n.vel || 0.8, st.guitar.sound);
+      });
+    }
+
+    // --- Metronom (nur live) ---
+    if (opts.metronome) {
+      for (let b = Math.ceil(fromBeat); b < endBeat; b++) Sounds.drum(ctx, master, 'click', T(b), b % 4 === 0 ? 2 : 1);
+    }
+
+    // --- Extras ---
+    const songEnd = T(endBeat);
+    if (st.extras.vinyl) Sounds.vinyl(ctx, master, Math.max(ctx.currentTime, t0 - lead), songEnd - (t0 - lead) + 2);
+    if (st.extras.applause) Sounds.applause(ctx, master, songEnd + 0.4, 5);
+
+    const tail = (st.extras.ending ? 2.2 : 0.8) + (st.extras.applause ? 5.5 : 0);
+    return { t0, spb, endBeat, endTime: songEnd + tail };
+  };
+
+  // ---------- Live-Wiedergabe ----------
+  let live = null;
+  E.isPlaying = () => !!live;
+  E.play = function (st, fromBeat, onEnd) {
+    E.stop();
+    const ctx = new AudioContext({ latencyHint: 'interactive', sampleRate: 44100 });
+    const info = E.schedule(ctx, ctx.destination, st, fromBeat, { metronome: st.metronome });
+    live = { ctx, info, fromBeat, onEnd };
+    return live;
+  };
+  E.position = function () {
+    if (!live) return null;
+    const { ctx, info, fromBeat } = live;
+    return fromBeat + (ctx.currentTime - info.t0) / info.spb;
+  };
+  E.stop = function () {
+    if (live) { try { live.ctx.close(); } catch (e) {} live = null; }
+  };
+
+  // ---------- Export ----------
+  E.render = async function (st) {
+    const sr = 44100;
+    const lead = st.extras.countIn ? (60 / st.bpm) * 4 : 0;
+    const spb = 60 / st.bpm;
+    const dur = lead + E.totalBeats(st) * spb + (st.extras.ending ? 2.2 : 0.8) + (st.extras.applause ? 5.5 : 0) + 0.3;
+    const oc = new OfflineAudioContext(2, Math.ceil(dur * sr), sr);
+    E.schedule(oc, oc.destination, st, 0, { startAt: 0.05, leadIn: lead, exportMode: true });
+    return oc.startRendering();
+  };
+
+  window.Engine = E;
+})();

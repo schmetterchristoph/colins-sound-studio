@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; font-src 'self'">
+  <title>Colins Sound Studio</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-theme="fire">
+  <div class="bg-fx"></div>
+
+  <header class="topbar">
+    <div class="logo" title="Colins Sound Studio">
+      <svg class="bolt" viewBox="0 0 40 64" aria-hidden="true"><path d="M24 0 L4 36 H18 L12 64 L36 24 H22 Z"/></svg>
+      <div class="logo-text"><span class="l1">COLINS</span><span class="l2">SOUND STUDIO</span></div>
+    </div>
+
+    <input id="songName" class="song-name" value="Mein Song" spellcheck="false" title="Name deines Songs">
+
+    <div class="transport">
+      <button id="btnRewind" class="tbtn" title="Zum Anfang (Pos1)">⏮</button>
+      <button id="btnPlay" class="tbtn play" title="Abspielen / Pause (Leertaste)">▶</button>
+      <button id="btnStop" class="tbtn" title="Stopp">⏹</button>
+      <button id="btnRec" class="tbtn rec" title="Aufnahme starten (R)">●</button>
+      <button id="btnLoop" class="tbtn small toggle" title="Endlos wiederholen">🔁</button>
+      <div class="lcd"><span id="lcdPos">1 . 1</span><small id="lcdTime">0:00</small></div>
+    </div>
+
+    <div class="tempo">
+      <label>TEMPO</label>
+      <button id="bpmDown" class="mini">−</button>
+      <input id="bpm" type="number" min="40" max="260" value="120">
+      <button id="bpmUp" class="mini">+</button>
+      <span class="unit">BPM</span>
+      <button id="btnTap" class="mini tap" title="Im Takt klicken, um das Tempo zu bestimmen">TAP</button>
+      <button id="btnMetro" class="mini toggle" title="Metronom beim Abspielen">🥁 Klick</button>
+    </div>
+
+    <div class="top-tools">
+      <button id="btnExport" class="btn-export" title="Fertigen Song als MP3 speichern und teilen">🔥 MP3 SPEICHERN</button>
+      <div class="menu">
+        <button class="mini" id="btnMenu">☰ Projekt</button>
+        <div class="menu-list" id="menuList">
+          <button data-act="new">✨ Neuer Song</button>
+          <button data-act="open">📂 Projekt öffnen</button>
+          <button data-act="save">💾 Projekt speichern</button>
+          <button data-act="import">🎵 Audiodatei laden</button>
+          <button data-act="wav">🎧 Als WAV speichern</button>
+          <button data-act="help">❓ Hilfe</button>
+        </div>
+      </div>
+      <select id="themeSel" class="mini" title="Optik wählen"></select>
+      <button id="btnUpdate" class="mini" title="Nach Updates suchen">⟳ Update</button>
+    </div>
+  </header>
+
+  <main>
+    <aside class="left">
+      <section class="panel rec-panel">
+        <h2>🎤 Aufnahme</h2>
+        <button id="btnRecBig" class="rec-big"><span class="dot"></span><span id="recLabel">AUFNAHME STARTEN</span></button>
+        <div class="meter"><div id="meterBar"></div></div>
+        <label class="field">Mikrofon
+          <select id="micSel"><option value="">Standard-Mikrofon</option></select>
+        </label>
+        <label class="field">Was spielst du?
+          <select id="recMode">
+            <option value="riff">Melodie / Riff (einzelne Töne)</option>
+            <option value="chords">Akkorde (Schrummeln)</option>
+          </select>
+        </label>
+        <div class="checks">
+          <label><input type="checkbox" id="optCount" checked> 1-2-3-4 Einzählen</label>
+          <label><input type="checkbox" id="optBand"> Mit Drums &amp; Bass aufnehmen</label>
+          <label><input type="checkbox" id="optMonitor"> Mithören mit Effekten (Kopfhörer!)</label>
+        </div>
+        <label class="field">Empfindlichkeit
+          <input type="range" id="sens" min="0" max="1" step="0.05" value="0.5">
+        </label>
+        <div class="row2">
+          <button id="btnAnalyze" class="btn">🎼 Noten neu erkennen</button>
+          <button id="btnTempo" class="btn">⏱ Tempo erkennen</button>
+        </div>
+        <button id="btnTuner" class="btn wide">🎸 Stimmgerät</button>
+        <div id="tuner" class="tuner hidden">
+          <div class="tuner-note" id="tunerNote">–</div>
+          <div class="tuner-scale"><div class="needle" id="tunerNeedle"></div><span>−50</span><span>0</span><span>+50</span></div>
+          <div class="tuner-info" id="tunerInfo">Spiel eine Saite an</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>🤘 Band-Styles <small>1 Klick = Drums + Bass + Sound</small></h2>
+        <div id="styleGrid" class="style-grid"></div>
+      </section>
+    </aside>
+
+    <section class="center">
+      <div class="ed-toolbar">
+        <div class="grp">
+          <label>Raster</label>
+          <select id="gridSel">
+            <option value="1">1/4</option>
+            <option value="0.5">1/8</option>
+            <option value="0.25" selected>1/16</option>
+            <option value="0.125">1/32</option>
+            <option value="0">frei</option>
+          </select>
+          <button id="btnQuant" class="mini" title="Noten auf das Raster ziehen">🧲 Einrasten</button>
+        </div>
+        <div class="grp">
+          <button id="btnTrDown" class="mini" title="Halbton tiefer">♭ −1</button>
+          <button id="btnTrUp" class="mini" title="Halbton höher">♯ +1</button>
+          <button id="btnDel" class="mini" title="Ausgewählte Noten löschen (Entf)">🗑 Löschen</button>
+          <button id="btnUndo" class="mini" title="Rückgängig (Strg+Z)">↶</button>
+          <button id="btnRedo" class="mini" title="Wiederholen (Strg+Y)">↷</button>
+        </div>
+        <div class="grp">
+          <button id="btnZoomOut" class="mini">🔍−</button>
+          <button id="btnZoomIn" class="mini">🔍+</button>
+          <label>Takte</label>
+          <input id="bars" type="number" min="1" max="400" value="8" class="num">
+        </div>
+        <div class="hint">Doppelklick = Note setzen/löschen · Ziehen = verschieben · rechter Rand = Länge · Tab-Zahl klicken = andere Saite</div>
+      </div>
+      <div id="editor" class="editor"></div>
+
+      <div class="dock">
+        <nav class="tabs">
+          <button data-tab="drums" class="active">🥁 Drums</button>
+          <button data-tab="bass">🎸 Bass</button>
+          <button data-tab="guitar">🔥 Gitarren-Sound</button>
+          <button data-tab="extras">💥 Extras</button>
+          <button data-tab="mixer">🎚️ Mixer</button>
+        </nav>
+
+        <div class="tab-body" id="tab-drums">
+          <div class="dock-row">
+            <label class="field inline">Rhythmus <select id="drumPreset"></select></label>
+            <label class="field inline">Kit <select id="drumKit"></select></label>
+            <label class="field inline">Fill alle <select id="fillEvery"><option value="0">nie</option><option value="2">2</option><option value="4" selected>4</option><option value="8">8</option></select> Takte</label>
+            <label class="field inline">Crash alle <select id="crashEvery"><option value="0">nie</option><option value="4" selected>4</option><option value="8">8</option></select> Takte</label>
+            <label class="field inline">Swing <input type="range" id="swing" min="0" max="1" step="0.05" value="0"></label>
+          </div>
+          <div id="seq" class="seq"></div>
+        </div>
+
+        <div class="tab-body hidden" id="tab-bass">
+          <div class="dock-row">
+            <label class="field inline">Basslinie <select id="bassPattern"></select></label>
+            <label class="field inline">Bass-Sound <select id="bassSound"></select></label>
+            <label class="field inline">Lage <select id="bassOct"><option value="-1">tief</option><option value="0" selected>normal</option><option value="1">hoch</option></select></label>
+          </div>
+          <p class="note-text">Der Bass spielt automatisch die Grundtöne der Akkorde aus der Akkordspur über den Noten. Klick dort auf einen Takt, um den Akkord zu ändern.</p>
+          <div id="bassPreview" class="bass-preview"></div>
+        </div>
+
+        <div class="tab-body hidden" id="tab-guitar">
+          <div class="dock-row">
+            <label class="field inline">Noten-Gitarre <select id="guitarSound"></select></label>
+            <label class="check-inline"><input type="checkbox" id="fxOnRec" checked> Effekte auch auf die Aufnahme</label>
+          </div>
+          <div id="ampPresets" class="amp-presets"></div>
+          <div id="pedals" class="pedals"></div>
+        </div>
+
+        <div class="tab-body hidden" id="tab-extras">
+          <div class="extras">
+            <label class="xbtn"><input type="checkbox" data-x="countIn"><span>🥢 Einzähler<br><small>Sticks 1-2-3-4 vorm Song</small></span></label>
+            <label class="xbtn"><input type="checkbox" data-x="crashStart"><span>💥 Crash zum Start<br><small>Becken auf der Eins</small></span></label>
+            <label class="xbtn"><input type="checkbox" data-x="ending"><span>🎯 Schlussschlag<br><small>Großes Finale am Ende</small></span></label>
+            <label class="xbtn"><input type="checkbox" data-x="applause"><span>👏 Applaus<br><small>Publikum jubelt am Ende</small></span></label>
+            <label class="xbtn"><input type="checkbox" data-x="vinyl"><span>📀 Vinyl-Knistern<br><small>Retro-Plattenspieler</small></span></label>
+            <label class="xbtn"><input type="checkbox" data-x="fadeOut"><span>🌅 Fade-Out<br><small>leise ausblenden (MP3)</small></span></label>
+          </div>
+        </div>
+
+        <div class="tab-body hidden" id="tab-mixer">
+          <div id="mixer" class="mixer"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="chordPop" class="chord-pop hidden"></div>
+  <div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="vendor/lame.min.js"></script>
+  <script src="js/sounds.js"></script>
+  <script src="js/patterns.js"></script>
+  <script src="js/analysis.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/editor.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
