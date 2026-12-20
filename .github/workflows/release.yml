@@ -14,11 +14,11 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -54,8 +54,3 @@ jobs:
       - name: EXE bauen (ohne Veröffentlichung)
         if: steps.ver.outputs.release != 'true'
         run: npx electron-builder --win --publish never
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Colins-Sound-Studio-${{ steps.ver.outputs.version }}
-          path: dist/*.exe
