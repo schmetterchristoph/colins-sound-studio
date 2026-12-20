@@ -38,19 +38,20 @@ jobs:
             echo "release=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Versions-Tag anlegen
+      - name: EXE bauen
+        run: npx electron-builder --win --publish never
+
+      - name: Als GitHub-Release veröffentlichen
         if: steps.ver.outputs.release == 'true'
         shell: bash
-        run: |
-          git tag "v${{ steps.ver.outputs.version }}"
-          git push origin "v${{ steps.ver.outputs.version }}"
-
-      - name: EXE bauen und als Release veröffentlichen
-        if: steps.ver.outputs.release == 'true'
-        run: npx electron-builder --win --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: EXE bauen (ohne Veröffentlichung)
-        if: steps.ver.outputs.release != 'true'
-        run: npx electron-builder --win --publish never
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          gh release create "v$V" \
+            "dist/Colins-Sound-Studio-Setup-$V.exe" \
+            "dist/Colins-Sound-Studio-Setup-$V.exe.blockmap" \
+            dist/latest.yml \
+            --title "Colins Sound Studio $V" \
+            --notes "Setup-EXE herunterladen und starten. Wer schon installiert hat: in der App auf ⟳ Update klicken." \
+            --target "$GITHUB_SHA" --latest
