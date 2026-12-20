@@ -660,6 +660,13 @@
     inp.connect(dry); dry.connect(out); inp.connect(c); c.connect(w); w.connect(out);
     return inp;
   };
+  S.roomChain = function (ctx, out, mix) {
+    const inp = ctx.createGain();
+    const c = ctx.createConvolver(); c.buffer = impulse(ctx, 1.8, 3);
+    const w = ctx.createGain(); w.gain.value = mix;
+    inp.connect(out); inp.connect(c); c.connect(w); w.connect(out);
+    return inp;
+  };
   S.crowd = function (ctx, out, t, dur) {
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 700; bp.Q.value = 0.4;
     const g = ctx.createGain(); g.gain.value = 0.06; bp.connect(g); g.connect(out); noise(ctx, t, dur, bp);

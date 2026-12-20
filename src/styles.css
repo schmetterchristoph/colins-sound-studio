@@ -364,3 +364,51 @@ input[type=range] { accent-color: var(--accent); }
   .modal-box h3, .modal-actions, .modal-box p { display: none !important; }
   .sheet-wrap { height: auto; overflow: visible; background: #fff; }
 }
+
+/* ---------- 1.0.7: aufklappbare Bereiche, Instrumenten-Leiste, Suche, Stimmgerät ---------- */
+.fold { padding: 0; }
+.fold > summary { list-style: none; cursor: pointer; padding: 10px 12px; display: flex; align-items: center; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary h2 { margin: 0; flex: 1; }
+.fold > summary::after { content: '▸'; color: var(--text-dim); transition: transform .15s; }
+.fold[open] > summary::after { transform: rotate(90deg); }
+.fold > *:not(summary) { margin-left: 12px; margin-right: 12px; }
+.fold[open] { padding-bottom: 12px; }
+.fold .sub { font-size: 13px; color: var(--accent2); margin: 12px 0 6px; letter-spacing: .06em; }
+.fold .sub small { color: var(--text-dim); font-weight: 400; letter-spacing: 0; margin-left: 4px; }
+
+.inst-bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--metal); border-bottom: 1px solid var(--border); overflow-x: auto; }
+.inst-title { font-size: 12px; color: var(--text-dim); font-weight: 700; letter-spacing: .1em; flex-shrink: 0; }
+.inst-chips { display: flex; gap: 6px; }
+.inst-chip { display: flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 18px; border: 1px solid var(--border); background: var(--panel2); font-size: 13px; font-weight: 600; white-space: nowrap; opacity: .6; }
+.inst-chip .ic { font-size: 16px; }
+.inst-chip.on { opacity: 1; border-color: var(--accent); box-shadow: 0 0 10px var(--glow); background: linear-gradient(180deg, var(--panel2), var(--panel)); }
+.inst-chip.on::after { content: '✓'; color: var(--accent2); }
+.inst-chip:hover { opacity: 1; }
+.tab-sep { width: 1px; background: var(--border); margin: 8px 6px; }
+
+.search-btn { font-weight: 600; }
+.search { position: fixed; inset: 0; z-index: 85; background: rgba(0,0,0,.6); display: flex; justify-content: center; align-items: flex-start; padding-top: 90px; backdrop-filter: blur(2px); }
+.search-box { width: 620px; background: var(--panel); border: 2px solid var(--accent); border-radius: 14px; box-shadow: 0 0 40px var(--glow); overflow: hidden; }
+.search-box input { width: 100%; padding: 14px 16px; font-size: 18px; background: #050505; border: none; border-bottom: 1px solid var(--border); outline: none; }
+.search-list { max-height: 420px; overflow-y: auto; }
+.search-item { display: flex; align-items: center; gap: 10px; padding: 8px 16px; cursor: pointer; }
+.search-item .ic { font-size: 18px; width: 24px; text-align: center; }
+.search-item .tx { flex: 1; }
+.search-item .tx small { display: block; color: var(--text-dim); font-size: 11px; }
+.search-item .cat { font-size: 11px; color: var(--text-dim); border: 1px solid var(--border); border-radius: 10px; padding: 1px 8px; }
+.search-item.active, .search-item:hover { background: var(--panel2); }
+.search-item.active .tx { color: var(--accent2); }
+.search-hint { font-size: 11px; color: var(--text-dim); padding: 6px 16px; border-top: 1px solid var(--border); }
+.search-empty { padding: 16px; color: var(--text-dim); }
+
+.tuner-strings { display: flex; justify-content: center; gap: 4px; margin-bottom: 6px; }
+.tuner-strings span { min-width: 30px; padding: 3px 0; border-radius: 5px; border: 1px solid var(--border); font-size: 12px; font-weight: 700; color: var(--text-dim); }
+.tuner-strings span.target { border-color: var(--accent); color: var(--accent2); }
+.tuner-strings span.done { border-color: #2dff6a; color: #2dff6a; }
+.tuner-cents { font-family: Consolas, monospace; font-size: 15px; color: var(--text); margin-bottom: 8px; }
+.tuner-scale { height: 30px; border-top: none; padding: 0; position: relative; background: linear-gradient(90deg, rgba(255,45,45,.25), rgba(255,225,77,.15) 40%, rgba(45,255,106,.35) 48%, rgba(45,255,106,.35) 52%, rgba(255,225,77,.15) 60%, rgba(255,45,45,.25)); border-radius: 6px; }
+.tuner-scale::after { top: 0; height: 30px; width: 2px; margin-left: -1px; }
+.tuner-ticks { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.25) 0 1px, transparent 1px 10%); }
+.needle { top: 2px; height: 26px; width: 4px; transition: left .08s linear; }
+.tuner-scale-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-dim); margin: 2px 0 6px; }

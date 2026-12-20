@@ -102,6 +102,27 @@
     melody:  { name: 'Melodie mitsingen', desc: 'singt deine Noten' }
   };
 
+  // Begleit-Instrumente, die automatisch die Akkorde spielen
+  P.ACCOMP = [
+    { id: 'piano',    name: 'Klavier',        icon: '🎹', sound: 'piano',    center: 60, style: 'beats' },
+    { id: 'acoustic', name: 'Akustik-Gitarre', icon: '🪕', sound: 'acoustic', center: 55, style: 'strum' },
+    { id: 'organ',    name: 'Rock-Orgel',     icon: '⛪', sound: 'organ',    center: 60, style: 'chords' },
+    { id: 'strings',  name: 'Streicher',      icon: '🎻', sound: 'strings',  center: 64, style: 'chords' },
+    { id: 'pad',      name: 'Synth-Teppich',  icon: '🌌', sound: 'pad',      center: 60, style: 'chords' },
+    { id: 'brass',    name: 'Bläser',         icon: '🎺', sound: 'brass',    center: 62, style: 'halves' },
+    { id: 'eguitar',  name: 'Rhythmus-Gitarre', icon: '🎸', sound: 'muted', center: 52, style: 'strum' },
+    { id: 'bell',     name: 'Glocken',        icon: '🔔', sound: 'bell',     center: 72, style: 'arpeggio' }
+  ];
+  P.ACCOMP_STYLES = {
+    chords:   { name: 'Akkord halten' },
+    halves:   { name: 'Halbe Noten' },
+    beats:    { name: 'Viertel' },
+    offbeat:  { name: 'Offbeat (Reggae/Ska)' },
+    strum:    { name: 'Schrummeln' },
+    arpeggio: { name: 'Arpeggio (Zerlegt)' }
+  };
+  P.accompInfo = (id) => P.ACCOMP.find((a) => a.id === id) || P.ACCOMP[0];
+
   P.THEMES = [
     { id: 'fire', name: 'Feuer' },
     { id: 'neon', name: 'Neon Metal' },

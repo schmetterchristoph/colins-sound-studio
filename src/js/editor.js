@@ -15,6 +15,9 @@
   let zoom = 64, grid = 0.25, snap = true;
   let selected = new Set();
   let drag = null, hoverNote = null, playhead = 0, waveform = null;
+  let tabCur = null;            // Schreib-Cursor in der Tabulatur {beat, string}
+  let typed = '', typedAt = 0;
+  Ed.tabCursorActive = () => !!tabCur;
   const undo = [], redo = [];
   let nextId = 1;
 
@@ -208,6 +211,17 @@
     g.fillText('TAB', 4, L.tabTop + 12);
     for (let s = 0; s < NS; s++) { g.fillStyle = C.text; g.fillText(snames()[s], KEYS - 14, tt + (NS - 1 - s) * sp); }
 
+    // Schreib-Cursor in der Tabulatur
+    if (tabCur) {
+      const x = bx(tabCur.beat) + 6, y = tt + (NS - 1 - tabCur.string) * sp;
+      if (x >= KEYS - 4 && x <= W) {
+        g.strokeStyle = C.accent2; g.lineWidth = 2; g.shadowColor = C.accent2; g.shadowBlur = 8;
+        g.strokeRect(x - 10, y - 10, 20, 20); g.shadowBlur = 0; g.lineWidth = 1;
+        g.fillStyle = C.accent2; g.font = 'bold 10px Oswald, sans-serif';
+        g.fillText('Bund tippen', x + 13, y - 6);
+      }
+    }
+
     // Abspielkopf
     const px = bx(playhead);
     if (px >= KEYS && px <= W) {
@@ -292,15 +306,17 @@
     if (h.area === 'chords') { const bar = Math.floor(xb(h.x) / 4); if (bar >= 0 && cb.onChord) cb.onChord(bar, e.clientX, e.clientY); return; }
     if (h.area === 'keys') { if (cb.onPreview) cb.onPreview(HIGH - Math.floor((h.y - layout().rollTop) / layout().rowH)); return; }
     if (h.area === 'tab') {
-      if (h.note) {
-        pushUndo();
-        const pos2 = Analysis.positions(h.note.midi, tun());
-        const i = pos2.findIndex((p) => h.note.tab && p.string === h.note.tab.string);
-        h.note.string = pos2[(i + 1) % pos2.length].string;
-        selected = new Set([h.note.id]); changed();
-      }
+      const L = layout(), NS = tun().length, tt = L.tabTop + 14, sp = (TAB_H - 30) / (NS - 1);
+      const str = Math.max(0, Math.min(NS - 1, NS - 1 - Math.round((h.y - tt) / sp)));
+      const g0 = grid || 0.25;
+      if (h.note && h.note.tab) { tabCur = { beat: h.note.start, string: h.note.tab.string }; selected = new Set([h.note.id]); }
+      else { tabCur = { beat: Math.max(0, Math.floor(h.beat / g0) * g0), string: str }; selected.clear(); }
+      typed = '';
+      if (cb.onTabCursor) cb.onTabCursor(true);
+      Ed.draw();
       return;
     }
+    if (tabCur) { tabCur = null; if (cb.onTabCursor) cb.onTabCursor(false); }
     if (h.area !== 'roll') return;
     if (h.note) {
       if (e.shiftKey) { selected.has(h.note.id) ? selected.delete(h.note.id) : selected.add(h.note.id); }
@@ -371,7 +387,16 @@
   }
 
   function onDbl(e) {
-    const h = hit(e); if (h.area !== 'roll') return;
+    const h = hit(e);
+    if (h.area === 'tab' && h.note) {
+      pushUndo();
+      const pos2 = Analysis.positions(h.note.midi, tun());
+      const i = pos2.findIndex((p) => h.note.tab && p.string === h.note.tab.string);
+      h.note.string = pos2[(i + 1) % pos2.length].string;
+      tabCur = { beat: h.note.start, string: h.note.string };
+      selected = new Set([h.note.id]); changed(); return;
+    }
+    if (h.area !== 'roll') return;
     if (h.note) { pushUndo(); removeNotes([h.note]); return; }
     pushUndo();
     const st = getSt();
@@ -382,8 +407,60 @@
     changed();
   }
 
+  function noteAtCursor() {
+    const st = getSt();
+    return st.notes.find((n) => n.tab && n.tab.string === tabCur.string && Math.abs(n.start - tabCur.beat) < 0.01);
+  }
+  function tabKey(e) {
+    const st = getSt(); const NS = tun().length; const g0 = grid || 0.25;
+    const k = e.key;
+    if (/^[0-9]$/.test(k)) {
+      e.preventDefault();
+      const now = performance.now();
+      typed = (now - typedAt < 800 && typed.length === 1 && +(typed + k) <= 24) ? typed + k : k;
+      typedAt = now;
+      const fret = +typed;
+      pushUndo();
+      let n = noteAtCursor();
+      const midi = tun()[tabCur.string] + fret;
+      if (n) { n.midi = midi; n.string = tabCur.string; }
+      else {
+        n = { id: Ed.newId(), midi, start: tabCur.beat, dur: Math.max(g0, 0.25), vel: 0.85, string: tabCur.string };
+        st.notes.push(n);
+      }
+      n.tab = { string: tabCur.string, fret };
+      selected = new Set([n.id]);
+      if (cb.onPreview) cb.onPreview(midi);
+      changed();
+      return true;
+    }
+    const n = noteAtCursor();
+    switch (k) {
+      case 'ArrowRight': tabCur.beat += n ? n.dur : g0; typed = ''; break;
+      case 'ArrowLeft': {
+        const prev = st.notes.filter((x) => x.start < tabCur.beat - 0.001).sort((a, b) => b.start - a.start)[0];
+        tabCur.beat = Math.max(0, prev && tabCur.beat - prev.start <= 4 ? prev.start : tabCur.beat - g0); typed = ''; break;
+      }
+      case 'ArrowUp': tabCur.string = Math.min(NS - 1, tabCur.string + 1); typed = ''; break;
+      case 'ArrowDown': tabCur.string = Math.max(0, tabCur.string - 1); typed = ''; break;
+      case '+': if (n) { pushUndo(); n.dur = Math.min(16, n.dur * 2); changed(); } break;
+      case '-': if (n) { pushUndo(); n.dur = Math.max(0.125, n.dur / 2); changed(); } break;
+      case 'Delete': case 'Backspace': if (n) { pushUndo(); removeNotes([n]); } typed = ''; break;
+      case 'Escape': tabCur = null; if (cb.onTabCursor) cb.onTabCursor(false); break;
+      default: return false;
+    }
+    e.preventDefault();
+    if (tabCur) {
+      const m = noteAtCursor(); selected = m ? new Set([m.id]) : new Set();
+      Ed.scrollToBeat(tabCur.beat);
+    }
+    Ed.draw();
+    return true;
+  }
+
   function onKey(e) {
     if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+    if (tabCur && !e.ctrlKey && tabKey(e)) { e.stopImmediatePropagation(); return; }
     const st = getSt();
     if ((e.key === 'Delete' || e.key === 'Backspace') && selected.size) { e.preventDefault(); Ed.deleteSelected(); }
     else if (e.ctrlKey && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? Ed.redo() : Ed.undo(); }
@@ -408,6 +485,7 @@
     if (x < wrap.scrollLeft + KEYS + 40 || x > wrap.scrollLeft + wrap.clientWidth - 80) wrap.scrollLeft = Math.max(0, x - wrap.clientWidth * 0.3);
   };
   Ed.clearSelection = () => { selected.clear(); };
+  Ed.exitTab = () => { tabCur = null; Ed.draw(); };
   Ed.resetHistory = () => { undo.length = 0; redo.length = 0; };
   Ed.syncIds = function () { const st = getSt(); nextId = 1 + st.notes.reduce((m, n) => Math.max(m, n.id || 0), 0); st.notes.forEach((n) => { if (!n.id) n.id = nextId++; }); };
 

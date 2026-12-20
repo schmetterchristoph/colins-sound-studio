@@ -9,9 +9,12 @@ Gitarre ins Mikrofon spielen – das Studio hört zu, schreibt **Noten und Tabs*
 | 🎤 Aufnahme | Mikrofon wählen, 1-2-3-4 einzählen, optional mit Drums & Bass mitspielen, Mithören mit Effekten, Pegelanzeige |
 | 🎛 Audio-Interface | M-Audio (M-Track, AIR …) wird automatisch als Eingang und Ausgang gewählt, Eingang 1/2 wählbar, Latenz-Ausgleich |
 | 🎹 MIDI-Keyboard | Keyboards und Pads (z. B. M-Audio Keystation/Oxygen) spielen live das Editor-Instrument bzw. Drums, „MIDI aufnehmen“ schreibt Tasten direkt als Noten |
-| 🎸 Stimmgerät | Echtzeit-Tuner mit Cent-Anzeige und Saiten-Hinweis |
+| 🎸 Stimmgerät | Präziser Tuner (ca. 0,1 Cent genau) mit Saiten-Anzeige, Stimmungen Standard, Drop D, Halbton tiefer, Bass, chromatisch, Kammerton A einstellbar |
 | 🎼 Noten-Erkennung | Einzeltöne (Riffs/Melodien) werden zu Noten + Tabulatur, Akkorde werden je Takt erkannt, Tempo-Erkennung |
 | ✋ Editor | Noten per Drag & Drop verschieben, Länge ziehen, Doppelklick setzt/löscht, Mehrfachauswahl, Einrasten, Transponieren, Rückgängig, Tab-Zahl anklicken = andere Saite |
+| ✍️ Tabs tippen | Saite in der Tabulatur anklicken und Bund-Zahl tippen, ← → weiter, ↑ ↓ Saite wechseln, + / − Länge |
+| 🎹 Klavier & Begleitung | Leiste „IM SONG“ schaltet Schlagzeug, Bass, Klavier, Orgel, Streicher usw. mit einem Klick dazu · 8 Begleit-Instrumente mit 6 Spielweisen (Akkorde, Halbe, Viertel, Offbeat, Schlagen, Arpeggio) |
+| 🔍 Suche | Suchfenster (Strg+F) findet alle Sounds, Rhythmen, Stimmen, Effekte und Funktionen |
 | 👼 Fertige Stimmen | 13 Gesangsstimmen zum Hinterlegen: Chor „Aah“, Chor „Ooh“, Gospel-Chor, Engelsstimmen, Sängerin „Laa“, Sänger „Ooh“, Pop-Backings, Bass-Chor, Mönchs-Chor, Kinderchor, Summen, Stadion-Chor, Robo-Chor – singen die Akkorde (halten, halbe, Viertel, Antworten) oder die Melodie mit |
 | 🎤 Gesang aufnehmen | Beliebig viele Gesangs-/Sprachspuren zum laufenden Song aufnehmen oder laden, je Spur ein Stimm-Effekt: Natürlich, Konzert-Hall, Stadion-Echo, Chor, Harmonie (3 Stimmen), Doppelt, Roboter, Monster, Mickey, Altes Radio, Megafon, Alien |
 | 🎹 Instrumente | Die Noten spielen wahlweise E-Gitarre, Akustik, Palm-Mute, Synth-Lead, Klavier, Rock-Orgel, Streicher, Synth-Teppich, Bläser, Flöte oder Glocken |

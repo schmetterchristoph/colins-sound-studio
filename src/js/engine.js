@@ -16,6 +16,7 @@
       chords: [],
       tracks: [],
       choir: [],
+      accomp: [],
       bassNotes: [],
       drumHits: [],
       drums: { preset: 'Rock Beat', kit: 'rock', pattern: Patterns.patternFromPreset('Rock Beat'), fillEvery: 4, crashEvery: 4 },
@@ -240,6 +241,47 @@
           if (off < buf.duration) src.start(T(fromBeat), off);
         }
       });
+    });
+
+    // --- Begleit-Instrumente (Klavier, Streicher …) ---
+    (st.accomp || []).forEach((layer) => {
+      const info = Patterns.accompInfo(layer.inst);
+      const ab = bus(layer);
+      const out = Sounds.roomChain(ctx, ab, 0.22);
+      const center = info.center + (layer.octave || 0) * 12;
+      const sw = (b) => (Math.abs((b % 1) - 0.5) < 0.01 ? st.swing / 6 : 0);
+      for (let bar = 0; bar < bars; bar++) {
+        const c = chordFor(st, bar); if (!c) continue;
+        const ct = Analysis.CHORD_TYPES.find((x) => x.suffix === c.suffix) || Analysis.CHORD_TYPES[0];
+        const iv = ct.iv.length < 3 ? [0, 7, 12] : ct.iv;
+        let tones = iv.map((i) => { let m = c.root + i; while (m < center - 5) m += 12; while (m >= center + 7) m -= 12; return m; }).sort((a, b) => a - b);
+        let bassTone = c.root; while (bassTone > center - 12) bassTone -= 12;
+        const play = (beat, len, list, vel, strumDir) => {
+          if (beat + len <= fromBeat) return;
+          const s0 = Math.max(beat, fromBeat);
+          const arr = strumDir === 'U' ? list.slice().reverse() : list;
+          arr.forEach((m, k) => Sounds.guitarNote(ctx, out, m, T(s0) + sw(beat) * spb + (strumDir ? k * 0.012 : 0), (beat + len - s0) * spb * 0.95, vel / Math.sqrt(list.length) * 1.4, info.sound));
+        };
+        const full = [bassTone].concat(tones);
+        const b0 = bar * 4;
+        switch (layer.style) {
+          case 'chords': play(b0, 4, full, 0.8); break;
+          case 'halves': play(b0, 2, full, 0.8); play(b0 + 2, 2, tones, 0.7); break;
+          case 'beats': [0, 1, 2, 3].forEach((q) => play(b0 + q, 0.9, q % 2 ? tones : full, q % 2 ? 0.65 : 0.8)); break;
+          case 'offbeat': [0.5, 1.5, 2.5, 3.5].forEach((q) => play(b0 + q, 0.35, tones, 0.75)); break;
+          case 'strum': {
+            const strum = full.concat(tones.map((m) => m + 12)).slice(0, 6);
+            [[0, 1, 'D', 0.9], [1, 0.5, 'D', 0.7], [1.5, 0.5, 'U', 0.55], [2.5, 0.5, 'U', 0.55], [3, 0.5, 'D', 0.75], [3.5, 0.5, 'U', 0.55]]
+              .forEach(([q, l, d, v]) => play(b0 + q, l, strum, v, d));
+            break;
+          }
+          case 'arpeggio': {
+            const seq = [tones[0], tones[1], tones[2], tones[0] + 12, tones[2], tones[1], tones[0], tones[1]];
+            seq.forEach((m, k) => play(b0 + k * 0.5, 0.5, [m], 0.7));
+            break;
+          }
+        }
+      }
     });
 
     // --- Fertige Gesangsstimmen ---

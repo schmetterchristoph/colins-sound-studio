@@ -42,6 +42,7 @@
     $('#bars').value = Engine.bars(st);
     Editor.resize();
     renderBassPreview();
+    buildInstBar();
     if (Engine.isPlaying() && !(opts && opts.noRestart)) {
       clearTimeout(refreshT);
       refreshT = setTimeout(() => { if (Engine.isPlaying()) startPlay(Engine.position()); }, 120);
@@ -432,30 +433,69 @@
   }
 
   // ---------- Stimmgerät ----------
+  const TUNER_MODES = {
+    guitar: { strings: [40, 45, 50, 55, 59, 64], names: ['E', 'A', 'D', 'G', 'H', 'e'] },
+    dropd: { strings: [38, 45, 50, 55, 59, 64], names: ['D', 'A', 'D', 'G', 'H', 'e'] },
+    halfdown: { strings: [39, 44, 49, 54, 58, 63], names: ['Eb', 'Ab', 'Db', 'Gb', 'B', 'eb'] },
+    bass: { strings: [28, 33, 38, 43], names: ['E', 'A', 'D', 'G'] },
+    chromatic: null
+  };
+  function paintTunerStrings(target) {
+    const m = TUNER_MODES[$('#tunerMode').value];
+    $('#tunerStrings').innerHTML = m ? m.names.map((n, i) => `<span class="${i === target ? 'target' : ''}" data-i="${i}">${n}</span>`).join('') : '';
+  }
   async function startTuner() {
     let stream; try { stream = await getMic(); } catch (e) { toast('Kein Mikrofon.'); return; }
     const ctx = Engine.newContext(); const src = inputNode(ctx, ctx.createMediaStreamSource(stream));
-    const an = ctx.createAnalyser(); an.fftSize = 4096; src.connect(an);
+    // Brummen und Rauschen wegfiltern, dann analysieren
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 30;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500;
+    const an = ctx.createAnalyser(); an.fftSize = 8192; src.connect(hp); hp.connect(lp); lp.connect(an);
     tuner = { ctx, stream, an };
     $('#tuner').classList.remove('hidden'); $('#btnTuner').classList.add('on'); $('#btnTuner').textContent = '🎸 Stimmgerät aus';
+    paintTunerStrings(-1);
     const buf = new Float32Array(an.fftSize);
-    let last = 0;
+    const hist = []; let smooth = null, lastNote = null, last = 0, quiet = 0;
     const loopT = (ts) => {
       if (!tuner) return;
-      if (ts - last > 60) {
+      if (ts - last > 45) {
         last = ts;
         an.getFloatTimeDomainData(buf);
-        let pk = 0; for (let i = 0; i < buf.length; i++) pk = Math.max(pk, Math.abs(buf[i]));
+        let pk = 0, e = 0; for (let i = 0; i < buf.length; i++) { pk = Math.max(pk, Math.abs(buf[i])); e += buf[i] * buf[i]; }
         $('#meterBar').style.width = Math.min(100, pk * 130) + '%';
-        const r = Analysis.detectPitch(buf, ctx.sampleRate);
-        if (r) {
-          const m = Analysis.freqToMidi(r.freq); const near = Math.round(m); const cents = Math.round((m - near) * 100);
-          $('#tunerNote').textContent = Analysis.noteName(near).replace(/\d+$/, '');
-          $('#tunerNeedle').style.left = 50 + cents + '%';
-          const ok = Math.abs(cents) <= 5;
+        const rms = Math.sqrt(e / buf.length);
+        let f = 0;
+        if (rms > 0.006) {
+          const r = Analysis.yin(buf, 0, 3072, ctx.sampleRate, 35, 1400);
+          if (r.f && r.conf > 0.85) f = r.f;
+        }
+        if (!f) { if (++quiet > 12) { hist.length = 0; smooth = null; } }
+        else {
+          quiet = 0;
+          // Oktavsprünge abfangen
+          if (smooth && Math.abs(1200 * Math.log2(f / smooth)) > 80) { hist.length = 0; smooth = null; }
+          hist.push(f); if (hist.length > 7) hist.shift();
+          const med = hist.slice().sort((a, b) => a - b)[Math.floor(hist.length / 2)];
+          smooth = smooth ? smooth * 0.6 + med * 0.4 : med;
+          const ref = +$('#tunerRef').value || 440;
+          const mode = TUNER_MODES[$('#tunerMode').value];
+          const mFloat = 69 + 12 * Math.log2(smooth / ref);
+          let target = Math.round(mFloat), sIdx = -1;
+          if (mode) {
+            let best = 1e9; mode.strings.forEach((m, i) => { const d = Math.abs(mFloat - m); if (d < best) { best = d; target = m; sIdx = i; } });
+          }
+          const cents = (mFloat - target) * 100;
+          const shown = Math.max(-50, Math.min(50, cents));
+          $('#tunerNeedle').style.left = 50 + shown + '%';
+          const name = mode ? mode.names[sIdx] : Analysis.noteName(target).replace(/-?\d+$/, '');
+          $('#tunerNote').textContent = name;
+          $('#tunerCents').textContent = (cents >= 0 ? '+' : '−') + Math.abs(cents).toFixed(1) + ' Cent';
+          const ok = Math.abs(cents) <= 2;
           $('#tuner').classList.toggle('in-tune', ok);
-          let s = Analysis.TUNING.findIndex((t) => t === near);
-          $('#tunerInfo').textContent = `${r.freq.toFixed(1)} Hz · ${cents > 0 ? '+' : ''}${cents} Cent` + (s >= 0 ? ` · ${Analysis.STRING_NAMES[s]}-Saite` : '') + (ok ? ' ✔ gestimmt!' : cents < 0 ? ' ↑ höher drehen' : ' ↓ tiefer drehen');
+          if (lastNote !== sIdx) { paintTunerStrings(sIdx); lastNote = sIdx; }
+          if (ok && sIdx >= 0) { const el = $('#tunerStrings').children[sIdx]; if (el) el.classList.add('done'); }
+          const targetHz = ref * Math.pow(2, (target - 69) / 12);
+          $('#tunerInfo').textContent = `${smooth.toFixed(2)} Hz → Ziel ${targetHz.toFixed(2)} Hz · ` + (ok ? '✔ perfekt gestimmt!' : Math.abs(cents) > 50 ? 'weit weg – erst grob stimmen' : cents < 0 ? '↑ etwas höher drehen' : '↓ etwas tiefer drehen');
         }
       }
       requestAnimationFrame(loopT);
@@ -465,7 +505,7 @@
   function stopTuner() {
     if (!tuner) return;
     tuner.stream.getTracks().forEach((t) => t.stop()); tuner.ctx.close(); tuner = null;
-    $('#tuner').classList.add('hidden'); $('#btnTuner').classList.remove('on'); $('#btnTuner').textContent = '🎸 Stimmgerät';
+    $('#tuner').classList.add('hidden'); $('#btnTuner').classList.remove('on'); $('#btnTuner').textContent = '🎸 Stimmgerät einschalten';
     $('#meterBar').style.width = '0';
   }
 
@@ -566,7 +606,7 @@
     if (!st.rec.buffer) { st.bpm = s.bpm; $('#bpm').value = s.bpm; }
     if (!st.chords.some(Boolean)) st.chords = [{ root: 4, suffix: '5' }];
     syncUi();
-    $$('.style-btn').forEach((x) => x.classList.toggle('active', x === btn));
+    $$('.style-btn').forEach((x) => x.classList.toggle('active', x === btn || (!btn && x.textContent.includes(s.name))));
     changed();
     toast(`${s.icon} ${s.name}` + (st.rec.buffer ? ' – Tempo deiner Aufnahme bleibt' : ` · ${s.bpm} BPM`));
   }
@@ -694,6 +734,155 @@
     });
   }
 
+  // ---------- Begleitung (Klavier, Streicher …) ----------
+  function ensureChords() {
+    if (!st.chords.some(Boolean)) {
+      st.chords = st.notes.length ? Analysis.chordsFromNotes(st.notes, Engine.bars(st)) : [{ root: 4, suffix: 'm' }];
+      if (!st.chords.some(Boolean)) st.chords = [{ root: 4, suffix: 'm' }];
+      toast('Akkorde fehlen noch – ' + (st.notes.length ? 'aus deinen Noten erkannt.' : 'erstmal Em. Ändern oben in der Akkordspur.'), 4500);
+    }
+  }
+  function previewAccomp(id) {
+    const ctx = liveCtx(); const info = Patterns.accompInfo(id);
+    const out = Sounds.roomChain(ctx, ctx.destination, 0.22);
+    const prog = [[0, 4, 7], [7, 11, 14], [9, 12, 16], [5, 9, 12]];
+    const t = ctx.currentTime + 0.05;
+    prog.forEach((ch, i) => ch.forEach((iv, k) => {
+      let m = iv; while (m < info.center - 5) m += 12; while (m >= info.center + 7) m -= 12;
+      const strum = info.style === 'strum' ? k * 0.015 : info.style === 'arpeggio' ? k * 0.2 : 0;
+      Sounds.guitarNote(ctx, out, m, t + i * 0.8 + strum, 0.75 - strum, 0.6, info.sound);
+    }));
+  }
+  let accompId = 1;
+  function addAccomp(id) {
+    const info = Patterns.accompInfo(id);
+    ensureChords();
+    st.accomp.push({ id: accompId++, inst: id, style: info.style, octave: 0, vol: 0.6, on: true });
+    toast(info.icon + ' ' + info.name + ' spielt jetzt mit');
+    buildAccomp(); buildMixer(); changed();
+  }
+  function buildAccomp() {
+    const gal = $('#accompGallery'); if (!gal) return; gal.innerHTML = '';
+    Patterns.ACCOMP.forEach((a) => {
+      const d = document.createElement('div');
+      d.className = 'vcard' + (st.accomp.some((l) => l.inst === a.id) ? ' used' : '');
+      d.innerHTML = `<span class="ic">${a.icon}</span><span class="tx">${a.name}<small>${Patterns.ACCOMP_STYLES[a.style].name}</small></span><button class="pv" title="Probehören">▶</button><button class="add" title="Zum Song hinzufügen">＋</button>`;
+      d.querySelector('.pv').onclick = () => previewAccomp(a.id);
+      d.querySelector('.add').onclick = () => addAccomp(a.id);
+      gal.appendChild(d);
+    });
+    const box = $('#accompLayers'); box.innerHTML = '';
+    st.accomp.forEach((l) => {
+      const a = Patterns.accompInfo(l.inst);
+      const d = document.createElement('div'); d.className = 'clayer';
+      d.innerHTML = `<span class="nm">${a.icon} ${a.name}</span>
+        <select class="md">${Object.entries(Patterns.ACCOMP_STYLES).map(([k, m]) => `<option value="${k}" ${k === l.style ? 'selected' : ''}>${m.name}</option>`).join('')}</select>
+        <select class="oc"><option value="-1">tiefer</option><option value="0">normal</option><option value="1">höher</option></select>
+        <input type="range" min="0" max="1.5" step="0.01" value="${l.vol}" title="Lautstärke">
+        <button class="mini mute ${l.on ? '' : 'off'}">${l.on ? 'AN' : 'STUMM'}</button>
+        <button class="mini del" title="Entfernen">🗑</button>`;
+      d.querySelector('.oc').value = String(l.octave || 0);
+      d.querySelector('.md').onchange = (e) => { l.style = e.target.value; changed(); };
+      d.querySelector('.oc').onchange = (e) => { l.octave = +e.target.value; changed(); };
+      d.querySelector('input').onchange = (e) => { l.vol = +e.target.value; buildMixer(); changed(); };
+      d.querySelector('.mute').onclick = () => { l.on = !l.on; buildAccomp(); buildMixer(); changed(); };
+      d.querySelector('.del').onclick = () => { st.accomp = st.accomp.filter((x) => x !== l); buildAccomp(); buildMixer(); changed(); };
+      box.appendChild(d);
+    });
+  }
+
+  // ---------- Instrumenten-Leiste: alles mit einem Klick hinterlegen ----------
+  function openTab(name) { const b = $$('.tabs button').find((x) => x.dataset.tab === name); if (b) b.click(); }
+  function buildInstBar() {
+    const bar = $('#instBar'); if (!bar) return;
+    const chips = [
+      { ic: '🥁', name: 'Schlagzeug', on: st.mix.drums.on, tab: 'drums', toggle: () => { st.mix.drums.on = !st.mix.drums.on; } },
+      { ic: '🎸', name: 'Bass', on: st.mix.bass.on && st.bass.pattern !== 'Aus', tab: 'bass', toggle: () => {
+        if (st.bass.pattern === 'Aus') { st.bass.pattern = 'Achtel Rock'; st.mix.bass.on = true; ensureChords(); } else st.mix.bass.on = !st.mix.bass.on; } }
+    ];
+    ['piano', 'acoustic', 'organ', 'strings', 'pad', 'brass'].forEach((id) => {
+      const a = Patterns.accompInfo(id);
+      const layers = st.accomp.filter((l) => l.inst === id);
+      chips.push({ ic: a.icon, name: a.name, on: layers.some((l) => l.on), tab: 'accomp', toggle: () => {
+        if (!layers.length) addAccomp(id); else { const v = !layers.some((l) => l.on); layers.forEach((l) => (l.on = v)); }
+      } });
+    });
+    chips.push({ ic: '👼', name: 'Chor', on: st.choir.some((l) => l.on), tab: 'choir', toggle: () => {
+      if (!st.choir.length) { ensureChords(); st.choir.push({ id: layerId++, voice: 'aah', mode: 'chords', octave: 0, vol: 0.7, on: true }); toast('👼 Chor „Aah“ singt mit – weitere Stimmen im Tab „Stimmen“'); }
+      else { const v = !st.choir.some((l) => l.on); st.choir.forEach((l) => (l.on = v)); }
+    } });
+    if (st.tracks.length) chips.push({ ic: '🎤', name: 'Gesang', on: st.tracks.some((t) => t.on), tab: 'voices', toggle: () => { const v = !st.tracks.some((t) => t.on); st.tracks.forEach((t) => (t.on = v)); } });
+    bar.innerHTML = '';
+    chips.forEach((c) => {
+      const b = document.createElement('button');
+      b.className = 'inst-chip' + (c.on ? ' on' : '');
+      b.title = (c.on ? 'Ausschalten' : 'Einschalten') + ' – Rechtsklick: Einstellungen';
+      b.innerHTML = `<span class="ic">${c.ic}</span>${c.name}`;
+      b.onclick = () => { c.toggle(); openTab(c.tab); syncPanels(); changed(); };
+      b.oncontextmenu = (e) => { e.preventDefault(); openTab(c.tab); };
+      bar.appendChild(b);
+    });
+  }
+  function syncPanels() { buildAccomp(); buildChoir(); buildVoices(); buildMixer(); $('#bassPattern').value = st.bass.pattern; }
+
+  // ---------- Suchfenster ----------
+  const norm = (x) => String(x).toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[„“"'()]/g, '');
+  function searchIndex() {
+    const items = [];
+    const add = (cat, ic, name, desc, run, keys) => items.push({ cat, ic, name, desc: desc || '', run, hay: norm([cat, name, desc, keys || ''].join(' ')) });
+    add('Aktion', '●', 'Aufnahme starten', 'Gitarre ins Mikrofon spielen', () => startRecording(), 'record aufnehmen');
+    add('Aktion', '▶', 'Abspielen', 'Song abspielen', () => startPlay(cursor), 'play start');
+    add('Aktion', '🔥', 'MP3 speichern', 'fertigen Song exportieren und teilen', () => exportSong('mp3'), 'export teilen senden whatsapp mail');
+    add('Aktion', '🎧', 'Als WAV speichern', '', () => exportSong('wav'));
+    add('Aktion', '📥', 'MIDI / Guitar Pro importieren', '.mid .gp .gp5 .gpx MusicXML', importScore, 'import datei oeffnen');
+    add('Aktion', '🎼', 'Notenblatt ansehen', 'Noten und Tabs, drucken', showSheet, 'partitur noten drucken');
+    add('Aktion', '📤', 'Als Guitar Pro speichern', '.gp', exportGp);
+    add('Aktion', '📤', 'Als MIDI speichern', '.mid', exportMidi);
+    add('Aktion', '💾', 'Projekt speichern', '', saveProject);
+    add('Aktion', '📂', 'Projekt öffnen', '', () => { $('#menuList [data-act="open"]').click(); });
+    add('Aktion', '✨', 'Neuer Song', '', newSong);
+    add('Aktion', '🎵', 'Audiodatei laden', 'mp3 wav', importAudio);
+    add('Aktion', '🎸', 'Stimmgerät', 'Gitarre stimmen', () => { $('#foldTuner').open = true; if (!tuner) startTuner(); }, 'tuner stimmen');
+    add('Aktion', '🎤', 'Gesang aufnehmen', 'eigene Stimme zum Song', () => openTab('voices'), 'singen stimme');
+    add('Aktion', '🎹', 'MIDI aufnehmen', 'Keyboard-Tasten als Noten', () => startRecording('midi'), 'keyboard m-audio');
+    add('Aktion', '🎛', 'Geräte / M-Audio', 'Mikrofon, Interface, Ausgang, Latenz', () => { $('#foldDev').open = true; }, 'interface eingang ausgang latenz');
+    add('Aktion', '⟳', 'Nach Updates suchen', '', () => $('#btnUpdate').click());
+    add('Aktion', '❓', 'Hilfe', 'so geht\'s', showHelp);
+    add('Aktion', '🎸', 'Gitarre bearbeiten', 'Editor auf Gitarre', () => setEditTarget('guitar'));
+    add('Aktion', '🎸', 'Bass bearbeiten', 'Editor auf Bass', () => setEditTarget('bass'));
+    Patterns.STYLES.forEach((x) => add('Band-Style', x.icon, x.name, x.bpm + ' BPM · Drums, Bass und Sound', () => applyStyle(x, null)));
+    Object.keys(Patterns.DRUMS).forEach((k) => add('Rhythmus', '🥁', k, 'Schlagzeug-Rhythmus', () => { st.drums.preset = k; st.drums.pattern = Patterns.patternFromPreset(k); st.mix.drums.on = true; syncUi(); openTab('drums'); changed(); }, 'drums schlagzeug beat'));
+    Object.entries(Sounds.KITS).forEach(([k, v]) => add('Drum-Kit', '🥁', v.name, 'Klang des Schlagzeugs', () => { st.drums.kit = k; syncUi(); openTab('drums'); changed(); }, 'schlagzeug'));
+    Object.keys(Patterns.BASS).forEach((k) => add('Basslinie', '🎸', k, 'Bass folgt den Akkorden', () => { st.bass.pattern = k; st.mix.bass.on = true; if (k !== 'Aus') ensureChords(); syncUi(); openTab('bass'); changed(); }));
+    Object.keys(Patterns.GUITAR_PRESETS).forEach((k) => add('Gitarren-Sound', '🔥', k, 'Amp + Effekte', () => { Engine.applyGuitarPreset(st, k); markPreset(k); buildPedals(); openTab('guitar'); changed(); }, 'amp verzerrer'));
+    Sounds.FX_LIST.forEach((f) => add('Effekt-Pedal', f.icon, f.name, 'an/aus schalten', () => { st.guitar.fx[f.id].on = !st.guitar.fx[f.id].on; markPreset(''); buildPedals(); openTab('guitar'); changed(); toast(f.icon + ' ' + f.name + (st.guitar.fx[f.id].on ? ' an' : ' aus')); }));
+    Patterns.ACCOMP.forEach((a) => add('Begleitung', a.icon, a.name, 'spielt die Akkorde mit', () => { addAccomp(a.id); openTab('accomp'); }, 'instrument hinterlegen'));
+    Sounds.CHOIR.forEach((v) => add('Stimme', v.icon, v.name, v.desc, () => { ensureChords(); st.choir.push({ id: layerId++, voice: v.id, mode: v.solo ? 'halves' : 'chords', octave: 0, vol: 0.7, on: true }); syncPanels(); openTab('choir'); changed(); toast(v.icon + ' ' + v.name + ' singt mit'); }, 'gesang chor'));
+    Sounds.VOICES.forEach((v) => add('Gesangs-Effekt', v.icon, v.name, v.desc + ' (für deine aufgenommene Stimme)', () => openTab('voices')));
+    Object.entries(Sounds.GUITAR_SOUNDS).forEach(([k, v]) => add('Noten-Instrument', '🎼', v.name, 'spielt deine Noten', () => { st.guitar.sound = k; syncUi(); openTab('guitar'); changed(); }));
+    const xs = { countIn: ['🥢', 'Einzähler'], crashStart: ['💥', 'Crash zum Start'], ending: ['🎯', 'Schlussschlag'], applause: ['👏', 'Applaus'], vinyl: ['📀', 'Vinyl-Knistern'], fadeOut: ['🌅', 'Fade-Out'] };
+    Object.entries(xs).forEach(([k, [ic, n]]) => add('Extra', ic, n, 'an/aus', () => { st.extras[k] = !st.extras[k]; syncUi(); openTab('extras'); changed(); toast(ic + ' ' + n + (st.extras[k] ? ' an' : ' aus')); }));
+    Patterns.THEMES.forEach((t) => add('Optik', '🎨', t.name, 'Aussehen ändern', () => { $('#themeSel').value = t.id; $('#themeSel').onchange(); }, 'theme farbe design'));
+    return items;
+  }
+  let searchItems = [], searchSel = 0, searchRes = [];
+  function openSearch() {
+    searchItems = searchIndex();
+    $('#search').classList.remove('hidden'); $('#searchInput').value = ''; renderSearch(); $('#searchInput').focus();
+  }
+  function closeSearch() { $('#search').classList.add('hidden'); }
+  function renderSearch() {
+    const q = norm($('#searchInput').value.trim());
+    const words = q.split(/\s+/).filter(Boolean);
+    searchRes = searchItems.filter((it) => words.every((w) => it.hay.includes(w)));
+    if (words.length) searchRes.sort((a, b) => (norm(b.name).startsWith(words[0]) ? 1 : 0) - (norm(a.name).startsWith(words[0]) ? 1 : 0));
+    searchRes = searchRes.slice(0, 60);
+    searchSel = Math.min(searchSel, Math.max(0, searchRes.length - 1));
+    $('#searchList').innerHTML = searchRes.length ? searchRes.map((it, i) => `<div class="search-item ${i === searchSel ? 'active' : ''}" data-i="${i}"><span class="ic">${it.ic}</span><span class="tx">${escapeHtml(it.name)}<small>${escapeHtml(it.desc)}</small></span><span class="cat">${it.cat}</span></div>`).join('') : '<div class="search-empty">Nichts gefunden 🤷</div>';
+    const act = $('#searchList .active'); if (act) act.scrollIntoView({ block: 'nearest' });
+  }
+  function runSearch(i) { const it = searchRes[i]; if (!it) return; closeSearch(); try { it.run(); } catch (e) { console.error(e); } }
+
   // ---------- Mixer ----------
   function buildMixer() {
     const chans = [['rec', '🎸 Gitarre (Aufnahme)'], ['synth', '🎼 Noten-Instrument'], ['drums', '🥁 Drums'], ['bass', '🎸 Bass']];
@@ -704,6 +893,14 @@
       d.innerHTML = `<div class="cname">${name}</div><input type="range" min="0" max="1.2" step="0.01" value="${m.vol}"><button class="mute ${m.on ? '' : 'off'}">${m.on ? 'AN' : 'STUMM'}</button>`;
       d.querySelector('input').onchange = (e) => { m.vol = +e.target.value; changed(); };
       d.querySelector('.mute').onclick = (e) => { m.on = !m.on; e.target.classList.toggle('off', !m.on); e.target.textContent = m.on ? 'AN' : 'STUMM'; changed(); };
+      box.appendChild(d);
+    });
+    (st.accomp || []).forEach((l) => {
+      const a = Patterns.accompInfo(l.inst);
+      const d = document.createElement('div'); d.className = 'ch';
+      d.innerHTML = `<div class="cname">${a.icon} ${a.name}</div><input type="range" min="0" max="1.5" step="0.01" value="${l.vol}"><button class="mute ${l.on ? '' : 'off'}">${l.on ? 'AN' : 'STUMM'}</button>`;
+      d.querySelector('input').onchange = (e) => { l.vol = +e.target.value; buildAccomp(); changed(); };
+      d.querySelector('.mute').onclick = () => { l.on = !l.on; buildAccomp(); buildMixer(); changed(); };
       box.appendChild(d);
     });
     (st.choir || []).forEach((l) => {
@@ -976,6 +1173,7 @@
       next.rec.buffer = await ctx.decodeAudioData(fromB64(wav)); next.rec.buffer._id = bufId++;
     }
     next.choir = (s.choir || []).map((l) => Object.assign({}, l, { id: layerId++ }));
+    next.accomp = (s.accomp || []).map((l) => Object.assign({}, l, { id: accompId++ }));
     next.tracks = [];
     for (const t of s.tracks || []) {
       const b = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(fromB64(t.wav)); b._id = bufId++;
@@ -1064,6 +1262,9 @@
       <li><b>Noten:</b> werden automatisch erkannt. Ziehen = verschieben, rechten Rand ziehen = Länge, Doppelklick = Note setzen/löschen, Pfeiltasten = verschieben, Strg+Z = rückgängig.</li>
       <li><b>MIDI &amp; Guitar Pro:</b> Menü ☰ → importieren, oder die Datei einfach ins Fenster ziehen. Oben „Gitarre | Bass“ schaltet um, welche Spur du bearbeitest. 🎼 Notenblatt zeigt alles als Noten + Tabs und speichert als Guitar Pro oder MIDI.</li>
       <li><b>M-Audio:</b> Interface anschließen – es wird automatisch als Eingang und Ausgang gewählt. Gitarre an Eingang 2? Bei „Eingang“ umstellen. MIDI-Keyboards spielen sofort das Instrument aus dem Editor, Pads spielen Drums. „MIDI aufnehmen“ schreibt deine Tasten direkt als Noten.</li>
+      <li><b>Tabs schreiben:</b> unten in die Tab auf eine Saite klicken und die Bundzahl tippen. ← → springt weiter, ↑ ↓ wechselt die Saite, + / − ändert die Länge.</li>
+      <li><b>Suchen:</b> 🔍 oben oder Strg+F – findet jede Funktion, jeden Sound und jede Stimme.</li>
+      <li><b>Instrumente hinterlegen:</b> die Leiste „IM SONG“ über den Noten: ein Klick schaltet Schlagzeug, Bass, Klavier, Streicher, Chor … an oder aus.</li>
       <li><b>Tabs:</b> unter den Noten. Auf eine Zahl klicken = andere Saite.</li>
       <li><b>Band dazu:</b> links einen Style anklicken – oder bei Drums/Bass selbst bauen. Akkorde oben in der Akkordspur ändern.</li>
       <li><b>Tempo:</b> oben einstellen oder TAP im Takt klicken. Deine Aufnahme wird mitgestreckt.</li>
@@ -1085,7 +1286,7 @@
     $('#guitarSound').value = st.guitar.sound; $('#fxOnRec').checked = st.guitar.fxOnRec;
     $('#btnMetro').classList.toggle('on', !!st.metronome);
     $$('[data-x]').forEach((i) => (i.checked = !!st.extras[i.dataset.x]));
-    buildSeq(); buildPedals(); markPreset(st.guitar.preset); buildVoices(); buildChoir(); buildMixer(); renderBassPreview();
+    buildSeq(); buildPedals(); markPreset(st.guitar.preset); buildVoices(); buildChoir(); buildAccomp(); buildMixer(); renderBassPreview(); buildInstBar();
   }
 
   // ---------- Start ----------
@@ -1104,7 +1305,8 @@
       onChange: () => changed(),
       onSeek: (b) => { cursor = b; if (Engine.isPlaying()) startPlay(b); else Editor.draw(b); },
       onPreview: preview,
-      onChord: chordPicker
+      onChord: chordPicker,
+      onTabCursor: (on) => { if (on && !localStorage.getItem('css-tabhint')) { localStorage.setItem('css-tabhint', '1'); toast('✍️ Bundzahl tippen (0–24) · ← → weiter · ↑ ↓ Saite · + / − Länge · Entf löschen · Esc fertig', 7000); } }
     });
 
     // Transport
@@ -1167,6 +1369,25 @@
     $('#latency').oninput = () => { $('#latVal').textContent = $('#latency').value + ' ms'; localStorage.setItem('css-latency', $('#latency').value); };
     $('#btnMidiRec').onclick = () => (recSession ? stopRecording() : startRecording('midi'));
     setupMidi();
+    // Stimmgerät
+    $('#tunerRef').innerHTML = Array.from({ length: 21 }, (_, i) => 430 + i).map((f) => `<option value="${f}">${f} Hz</option>`).join('');
+    $('#tunerRef').value = localStorage.getItem('css-ref') || '440';
+    $('#tunerRef').onchange = () => localStorage.setItem('css-ref', $('#tunerRef').value);
+    $('#tunerMode').value = localStorage.getItem('css-tmode') || 'guitar';
+    $('#tunerMode').onchange = () => { localStorage.setItem('css-tmode', $('#tunerMode').value); paintTunerStrings(-1); };
+    // Suche
+    $('#btnSearch').onclick = openSearch;
+    $('#search').onclick = (e) => { if (e.target.id === 'search') closeSearch(); const it = e.target.closest('.search-item'); if (it) runSearch(+it.dataset.i); };
+    $('#searchInput').oninput = () => { searchSel = 0; renderSearch(); };
+    $('#searchInput').onkeydown = (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); searchSel = Math.min(searchRes.length - 1, searchSel + 1); renderSearch(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); searchSel = Math.max(0, searchSel - 1); renderSearch(); }
+      else if (e.key === 'Enter') { e.preventDefault(); runSearch(searchSel); }
+      else if (e.key === 'Escape') { e.preventDefault(); closeSearch(); }
+    };
+    window.addEventListener('keydown', (e) => {
+      if (e.ctrlKey && (e.key === 'f' || e.key === 'F' || e.key === 'k' || e.key === 'K')) { e.preventDefault(); openSearch(); }
+    }, true);
 
     // Editor-Werkzeuge
     $('#gridSel').onchange = () => Editor.setGrid(+$('#gridSel').value);
