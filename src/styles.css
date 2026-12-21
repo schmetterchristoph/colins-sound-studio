@@ -459,3 +459,17 @@ input[type=range] { accent-color: var(--accent); }
 .lesson-ctrl { align-items: center; flex-wrap: wrap; }
 .lesson-ctrl .seg button.on { background: var(--accent); color: #fff; }
 @media (max-width: 1000px) { .lib-body { grid-template-columns: 1fr; } .lesson { flex-direction: column; } .lesson-chords { flex-direction: row; width: auto; } }
+
+/* 1.0.9: Symbole statt Text */
+.vcard .tx small, .style-btn small { display: none !important; }
+.hint { font-size: 18px; cursor: help; }
+.big-ic { font-size: 22px; cursor: help; }
+.tempo label, .ed-toolbar label { font-size: 16px; }
+.topbar .mini { font-size: 18px; min-width: 38px; }
+.inst-title { font-size: 18px; }
+.field[title] { cursor: help; }
+.tuner-info { font-size: 26px; }
+aside .field[title] { flex-direction: row; align-items: center; gap: 8px; font-size: 16px; color: var(--text); }
+aside .field[title] > select, aside .field[title] > input[type=range] { flex: 1; min-width: 0; }
+aside .field[title] > b { font-size: 13px; min-width: 48px; }
+aside .row2 > .field { min-width: 0; } aside .row2 > .field select { width: 100%; }

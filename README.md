@@ -30,6 +30,7 @@ Gitarre ins Mikrofon spielen – das Studio hört zu, schreibt **Noten und Tabs*
 | 📥 MIDI & Guitar Pro | Import von .mid, .gp3/.gp4/.gp5, .gpx, .gp (GP7/8) und MusicXML: Spuren für Gitarre, Bass und Schlagzeug wählen, auch per Drag & Drop. Gitarre und Bass im Editor bearbeiten, Notenblatt mit Noten + Tabs, Export als Guitar Pro (.gp) und MIDI |
 | 💾 Export | MP3 (192 kbit/s) oder WAV, Projekt speichern/öffnen (.colin), Audiodatei laden |
 | 📤 Teilen | Per E-Mail, WhatsApp, Datei kopieren (Strg+V überall einfügen), Ordner öffnen |
+| 🔣 Symbole | Bedienung mit Symbolen statt viel Text – Maus kurz über ein Symbol halten zeigt, was es macht |
 | 🎨 Optik | 6 Themes: Feuer, Neon Metal, Blutrot, Vintage Amp, Chrom & Blitz, Toxic Grün |
 | ⟳ Updates | Update-Knopf lädt neue Versionen direkt von GitHub und installiert sie |
 

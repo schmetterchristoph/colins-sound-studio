@@ -1,7 +1,7 @@
 {
   "name": "colins-sound-studio",
   "productName": "Colins Sound Studio",
-  "version": "1.0.8",
+  "version": "1.0.9",
   "description": "Colins Sound Studio – Gitarre aufnehmen, Noten erkennen, Drums & Bass dazu, als MP3 speichern und teilen",
   "main": "main.js",
   "author": "Colin",

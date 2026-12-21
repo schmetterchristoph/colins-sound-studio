@@ -207,15 +207,15 @@
     recSession = session;
     $('#btnRec').classList.add('on');
     if (midiOnly) {
-      $('#btnMidiRec').classList.add('on'); $('#btnMidiRec').textContent = '⏹ MIDI-Aufnahme stoppen';
+      $('#btnMidiRec').classList.add('on'); $('#btnMidiRec').textContent = '⏹ STOPP';
     } else if (voice) {
       $('#btnVoiceRec').classList.add('on');
-      $('#voiceRecLabel').textContent = countIn ? 'EINZÄHLEN …' : 'SING! – STOPP';
-      if (countIn) setTimeout(() => { if (recSession === session) $('#voiceRecLabel').textContent = 'SING! – STOPP'; }, (lead + 0.25) * 1000);
+      $('#voiceRecLabel').textContent = countIn ? '🥢 …' : '⏹ STOPP';
+      if (countIn) setTimeout(() => { if (recSession === session) $('#voiceRecLabel').textContent = '⏹ STOPP'; }, (lead + 0.25) * 1000);
     } else {
       $('#btnRecBig').classList.add('on');
-      $('#recLabel').textContent = countIn ? 'EINZÄHLEN …' : 'AUFNAHME LÄUFT – STOPP';
-      if (countIn) { $('#btnRecBig').classList.add('counting'); setTimeout(() => { if (recSession === session) { $('#btnRecBig').classList.remove('counting'); $('#recLabel').textContent = 'AUFNAHME LÄUFT – STOPP'; } }, (lead + 0.25) * 1000); }
+      $('#recLabel').textContent = countIn ? '🥢 …' : '⏹ STOPP';
+      if (countIn) { $('#btnRecBig').classList.add('counting'); setTimeout(() => { if (recSession === session) { $('#btnRecBig').classList.remove('counting'); $('#recLabel').textContent = '⏹ STOPP'; } }, (lead + 0.25) * 1000); }
     }
     meterLoop(session);
   }
@@ -237,9 +237,9 @@
     const s = recSession; if (!s) return;
     recSession = null;
     $('#btnRec').classList.remove('on'); $('#btnRecBig').classList.remove('on', 'counting');
-    $('#recLabel').textContent = 'AUFNAHME STARTEN'; $('#meterBar').style.width = '0';
-    $('#btnVoiceRec').classList.remove('on'); $('#voiceRecLabel').textContent = 'STIMME AUFNEHMEN';
-    $('#btnMidiRec').classList.remove('on'); $('#btnMidiRec').textContent = '🎹 MIDI aufnehmen (Song läuft mit)';
+    $('#recLabel').textContent = 'REC'; $('#meterBar').style.width = '0';
+    $('#btnVoiceRec').classList.remove('on'); $('#voiceRecLabel').textContent = 'REC';
+    $('#btnMidiRec').classList.remove('on'); $('#btnMidiRec').textContent = '🎹 ● REC';
     const midiRes = finishMidiCapture(s);
     if (s.stream) s.stream.getTracks().forEach((t) => t.stop());
     if (s.kind === 'midi' || (s.kind === 'guitar' && midiRes.count)) {
@@ -455,7 +455,7 @@
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1500;
     const an = ctx.createAnalyser(); an.fftSize = 8192; src.connect(hp); hp.connect(lp); lp.connect(an);
     tuner = { ctx, stream, an };
-    $('#tuner').classList.remove('hidden'); $('#btnTuner').classList.add('on'); $('#btnTuner').textContent = '🎸 Stimmgerät aus';
+    $('#tuner').classList.remove('hidden'); $('#btnTuner').classList.add('on'); $('#btnTuner').textContent = '⏻ AUS';
     paintTunerStrings(-1);
     const buf = new Float32Array(an.fftSize);
     const hist = []; let smooth = null, lastNote = null, last = 0, quiet = 0;
@@ -498,7 +498,7 @@
           if (lastNote !== sIdx) { paintTunerStrings(sIdx); lastNote = sIdx; }
           if (ok && sIdx >= 0) { const el = $('#tunerStrings').children[sIdx]; if (el) el.classList.add('done'); }
           const targetHz = ref * Math.pow(2, (target - 69) / 12);
-          $('#tunerInfo').textContent = `${smooth.toFixed(2)} Hz → Ziel ${targetHz.toFixed(2)} Hz · ` + (ok ? '✔ perfekt gestimmt!' : Math.abs(cents) > 50 ? 'weit weg – erst grob stimmen' : cents < 0 ? '↑ etwas höher drehen' : '↓ etwas tiefer drehen');
+          $('#tunerInfo').textContent = (ok ? '✔' : Math.abs(cents) > 50 ? '⚠ ' : cents < 0 ? '⬆ ' : '⬇ '); $('#tunerInfo').title = smooth.toFixed(2) + ' Hz → ' + targetHz.toFixed(2) + ' Hz';
         }
       }
       requestAnimationFrame(loopT);
@@ -508,7 +508,7 @@
   function stopTuner() {
     if (!tuner) return;
     tuner.stream.getTracks().forEach((t) => t.stop()); tuner.ctx.close(); tuner = null;
-    $('#tuner').classList.add('hidden'); $('#btnTuner').classList.remove('on'); $('#btnTuner').textContent = '🎸 Stimmgerät einschalten';
+    $('#tuner').classList.add('hidden'); $('#btnTuner').classList.remove('on'); $('#btnTuner').textContent = '⏻ AN';
     $('#meterBar').style.width = '0';
   }
 
@@ -596,7 +596,7 @@
     const g = $('#styleGrid'); g.innerHTML = '';
     Patterns.STYLES.forEach((s) => {
       const b = document.createElement('button'); b.className = 'style-btn';
-      b.innerHTML = `<span class="ic">${s.icon}</span><span>${s.name}<small>${s.bpm} BPM</small></span>`;
+      b.innerHTML = `<span class="ic">${s.icon}</span><span>${s.name}</span>`;
       b.onclick = () => applyStyle(s, b);
       g.appendChild(b);
     });
@@ -701,7 +701,7 @@
     const gal = $('#choirGallery'); gal.innerHTML = '';
     Sounds.CHOIR.forEach((v) => {
       const d = document.createElement('div');
-      d.className = 'vcard' + (st.choir.some((l) => l.voice === v.id) ? ' used' : '');
+      d.className = 'vcard' + (st.choir.some((l) => l.voice === v.id) ? ' used' : ''); d.title = v.desc;
       d.innerHTML = `<span class="ic">${v.icon}</span><span class="tx">${v.name}<small title="${v.desc}">${v.desc}</small></span><button class="pv" title="Probehören">▶</button><button class="add" title="Zum Song hinzufügen">＋</button>`;
       d.querySelector('.pv').onclick = () => previewVoice(v.id);
       d.querySelector('.add').onclick = () => {
@@ -1523,9 +1523,9 @@
     if (!api) return;
     let available = null, ready = null;
     api.onUpdate((s) => {
-      if (s.state === 'available') { available = s.version; $('#btnUpdate').classList.add('has-update'); $('#btnUpdate').textContent = '⬇ lädt ' + s.version; if (updateBox()) showUpdate({ state: 'downloading', percent: 0 }); }
+      if (s.state === 'available') { available = s.version; $('#btnUpdate').classList.add('has-update'); $('#btnUpdate').textContent = '⬇ ' + s.version; if (updateBox()) showUpdate({ state: 'downloading', percent: 0 }); }
       else if (s.state === 'downloading') { $('#btnUpdate').textContent = '⬇ ' + s.percent + '%'; if (updateBox()) showUpdate(s); }
-      else if (s.state === 'ready') { ready = s.version; $('#btnUpdate').classList.add('has-update'); $('#btnUpdate').textContent = '🔄 Neu starten'; toast('✅ Update ' + s.version + ' ist bereit – klick auf „Neu starten“ (oder es installiert sich beim Schließen)', 6000); if (updateBox()) showUpdate(s); }
+      else if (s.state === 'ready') { ready = s.version; $('#btnUpdate').classList.add('has-update'); $('#btnUpdate').textContent = '🔄'; $('#btnUpdate').title = 'Update installieren: neu starten'; toast('✅ Update ' + s.version + ' ist bereit – klick auf „Neu starten“ (oder es installiert sich beim Schließen)', 6000); if (updateBox()) showUpdate(s); }
       else if (updateBox()) showUpdate(s);
     });
     $('#btnUpdate').onclick = async () => {

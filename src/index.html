@@ -27,22 +27,22 @@
     </div>
 
     <div class="tempo">
-      <label>TEMPO</label>
+      <label title="Tempo">⏱</label>
       <button id="bpmDown" class="mini">−</button>
       <input id="bpm" type="number" min="40" max="260" value="120">
       <button id="bpmUp" class="mini">+</button>
       <span class="unit">BPM</span>
-      <button id="btnTap" class="mini tap" title="Im Takt klicken, um das Tempo zu bestimmen">TAP</button>
-      <button id="btnMetro" class="mini toggle" title="Metronom beim Abspielen">🥁 Klick</button>
+      <button id="btnTap" class="mini tap" title="Tempo tippen: im Takt klicken">👆</button>
+      <button id="btnMetro" class="mini toggle" title="Metronom beim Abspielen">🥁</button>
     </div>
 
     <div class="top-tools">
-      <button id="btnLib" class="mini lib-btn" title="Liederbuch: Lieder suchen, Noten und Spielhilfe, Meine Lieder">📚 Lieder</button>
-      <button id="btnLesson" class="mini" title="Lern-Video: Griffbrett zeigt, was du spielen musst">🎬 Lernen</button>
-      <button id="btnSearch" class="mini search-btn" title="Suchen (Strg+F)">🔍 Suchen</button>
-      <button id="btnExport" class="btn-export" title="Fertigen Song als MP3 speichern und teilen">🔥 MP3 SPEICHERN</button>
+      <button id="btnLib" class="mini lib-btn" title="Lieder: suchen, Noten, Spielhilfe, Meine Lieder">📚</button>
+      <button id="btnLesson" class="mini" title="Lern-Video: Griffbrett zeigt, was du spielen musst">🎬</button>
+      <button id="btnSearch" class="mini search-btn" title="Suchen (Strg+F)">🔍</button>
+      <button id="btnExport" class="btn-export" title="Fertigen Song als MP3 speichern und teilen">🔥 MP3</button>
       <div class="menu">
-        <button class="mini" id="btnMenu">☰ Projekt</button>
+        <button class="mini" id="btnMenu" title="Projekt: neu, öffnen, speichern, importieren">☰</button>
         <div class="menu-list" id="menuList">
           <button data-act="new">✨ Neuer Song</button>
           <button data-act="lib">📚 Liederbuch</button>
@@ -59,7 +59,7 @@
         </div>
       </div>
       <select id="themeSel" class="mini" title="Optik wählen"></select>
-      <button id="btnUpdate" class="mini" title="Nach Updates suchen">⟳ Update</button>
+      <button id="btnUpdate" class="mini" title="Nach Updates suchen">⟳</button>
     </div>
   </header>
 
@@ -67,90 +67,90 @@
     <aside class="left">
       <details class="panel fold rec-panel" open id="foldRec">
         <summary><h2>🎤 Aufnahme</h2></summary>
-        <button id="btnRecBig" class="rec-big"><span class="dot"></span><span id="recLabel">AUFNAHME STARTEN</span></button>
+        <button id="btnRecBig" class="rec-big"><span class="dot"></span><span id="recLabel">REC</span></button>
         <div class="meter"><div id="meterBar"></div></div>
-        <label class="field">Was spielst du?
+        <label class="field" title="Was spielst du?">
           <select id="recMode">
-            <option value="riff">Melodie / Riff (einzelne Töne)</option>
-            <option value="chords">Akkorde (Schrummeln)</option>
+            <option value="riff">🎵 Melodie / Riff</option>
+            <option value="chords">🎶 Akkorde</option>
           </select>
         </label>
         <div class="checks">
-          <label><input type="checkbox" id="optCount" checked> 1-2-3-4 Einzählen</label>
-          <label><input type="checkbox" id="optBand"> Mit Drums &amp; Bass aufnehmen</label>
+          <label title="1-2-3-4 einzählen"><input type="checkbox" id="optCount" checked> 🥢 1-2-3-4</label>
+          <label title="Mit Drums und Bass aufnehmen"><input type="checkbox" id="optBand"> 🥁 Band</label>
         </div>
-        <label class="field">Empfindlichkeit der Noten-Erkennung
+        <label class="field" title="Empfindlichkeit der Noten-Erkennung">🎯
           <input type="range" id="sens" min="0" max="1" step="0.05" value="0.5">
         </label>
         <div class="row2">
-          <button id="btnAnalyze" class="btn">🎼 Noten neu erkennen</button>
-          <button id="btnTempo" class="btn">⏱ Tempo erkennen</button>
+          <button id="btnAnalyze" class="btn" title="Noten neu erkennen">🎼 ↻</button>
+          <button id="btnTempo" class="btn" title="Tempo erkennen">⏱ ↻</button>
         </div>
       </details>
 
       <details class="panel fold" open id="foldTuner">
         <summary><h2>🎸 Stimmgerät</h2></summary>
         <div class="row2">
-          <label class="field">Stimmung
+          <label class="field" title="Stimmung">
             <select id="tunerMode">
-              <option value="guitar">Gitarre E A D G H E</option>
-              <option value="dropd">Drop D (D A D G H E)</option>
-              <option value="halfdown">Halbton tiefer (Eb)</option>
-              <option value="bass">Bass E A D G</option>
-              <option value="chromatic">Chromatisch (alle Töne)</option>
+              <option value="guitar">🎸 E A D G H E</option>
+              <option value="dropd">🎸 Drop D</option>
+              <option value="halfdown">🎸 ½ tiefer</option>
+              <option value="bass">🎸 Bass</option>
+              <option value="chromatic">🎵 alle Töne</option>
             </select>
           </label>
-          <label class="field">Kammerton A
+          <label class="field" title="Kammerton A">
             <select id="tunerRef"></select>
           </label>
         </div>
-        <button id="btnTuner" class="btn wide">🎸 Stimmgerät einschalten</button>
+        <button id="btnTuner" class="btn wide" title="Stimmgerät an/aus">⏻ AN</button>
         <div id="tuner" class="tuner hidden">
           <div class="tuner-strings" id="tunerStrings"></div>
           <div class="tuner-note" id="tunerNote">–</div>
           <div class="tuner-cents" id="tunerCents">±0.0 Cent</div>
           <div class="tuner-scale"><div class="tuner-ticks"></div><div class="needle" id="tunerNeedle"></div></div>
           <div class="tuner-scale-labels"><span>−50</span><span>−25</span><span>0</span><span>+25</span><span>+50</span></div>
-          <div class="tuner-info" id="tunerInfo">Spiel eine Saite an</div>
+          <div class="tuner-info" id="tunerInfo">🎸 …</div>
         </div>
       </details>
 
       <details class="panel fold" id="foldDev">
-        <summary><h2>🎛 Geräte <small>Mikrofon, M-Audio, MIDI</small></h2></summary>
-        <label class="field">Mikrofon / Interface
+        <summary title="Mikrofon, M-Audio, MIDI"><h2>🎛 Geräte</h2></summary>
+        <label class="field" title="Mikrofon / Interface">🎤
           <select id="micSel"><option value="">Standard-Mikrofon</option></select>
         </label>
         <div class="row2">
-          <label class="field">Eingang
+          <label class="field" title="Eingang">⤵
             <select id="inChan"><option value="mix">Alle (Mono)</option><option value="1">Eingang 1</option><option value="2">Eingang 2</option></select>
           </label>
-          <label class="field">Ausgabe
+          <label class="field" title="Ausgabe">🔊
             <select id="outSel"><option value="">Standard</option></select>
           </label>
         </div>
-        <label class="field">Latenz-Ausgleich <b id="latVal" style="color:var(--accent2)">0 ms</b>
+        <label class="field" title="Latenz-Ausgleich">⏱ <b id="latVal" style="color:var(--accent2)">0 ms</b>
           <input type="range" id="latency" min="0" max="300" step="5" value="0">
         </label>
-        <div class="checks"><label><input type="checkbox" id="optMonitor"> Mithören mit Effekten (Kopfhörer!)</label></div>
-        <h3 class="sub">🎹 MIDI-Keyboard <small id="midiStatus">wird gesucht …</small></h3>
-        <label class="field">Tasten spielen
+        <div class="checks"><label title="Mithören mit Effekten – nur mit Kopfhörer"><input type="checkbox" id="optMonitor"> 🎧 Mithören</label></div>
+        <h3 class="sub">🎹 MIDI <small id="midiStatus">wird gesucht …</small></h3>
+        <label class="field" title="Was spielen die Tasten?">
           <select id="midiTarget">
-            <option value="auto">Instrument aus dem Editor (Pads = Drums)</option>
-            <option value="drums">Schlagzeug</option>
+            <option value="auto">🎼 Instrument (Pads = 🥁)</option>
+            <option value="drums">🥁 Schlagzeug</option>
           </select>
         </label>
-        <button id="btnMidiRec" class="btn wide">🎹 MIDI aufnehmen (Song läuft mit)</button>
+        <button id="btnMidiRec" class="btn wide" title="MIDI aufnehmen (Song läuft mit)">🎹 ● REC</button>
       </details>
 
       <details class="panel fold" open id="foldStyles">
-        <summary><h2>🤘 Band-Styles <small>1 Klick = Drums + Bass + Sound</small></h2></summary>
+        <summary title="1 Klick = Drums + Bass + Sound"><h2>🤘 Styles</h2></summary>
         <div id="styleGrid" class="style-grid"></div>
       </details>
     </aside>
 
     <section class="center">
       <div class="inst-bar">
-        <span class="inst-title">IM SONG:</span>
+        <span class="inst-title" title="Was spielt im Song mit? Klick = an/aus">➕</span>
         <div id="instBar" class="inst-chips"></div>
       </div>
       <div class="ed-toolbar">
@@ -159,7 +159,7 @@
           <button data-t="bass">🎸 Bass</button>
         </div>
         <div class="grp">
-          <label>Raster</label>
+          <label title="Raster">▦</label>
           <select id="gridSel">
             <option value="1">1/4</option>
             <option value="0.5">1/8</option>
@@ -167,98 +167,95 @@
             <option value="0.125">1/32</option>
             <option value="0">frei</option>
           </select>
-          <button id="btnQuant" class="mini" title="Noten auf das Raster ziehen">🧲 Einrasten</button>
+          <button id="btnQuant" class="mini" title="Noten auf das Raster ziehen">🧲</button>
         </div>
         <div class="grp">
-          <button id="btnTrDown" class="mini" title="Halbton tiefer">♭ −1</button>
-          <button id="btnTrUp" class="mini" title="Halbton höher">♯ +1</button>
-          <button id="btnDel" class="mini" title="Ausgewählte Noten löschen (Entf)">🗑 Löschen</button>
+          <button id="btnTrDown" class="mini" title="Halbton tiefer">♭</button>
+          <button id="btnTrUp" class="mini" title="Halbton höher">♯</button>
+          <button id="btnDel" class="mini" title="Ausgewählte Noten löschen (Entf)">🗑</button>
           <button id="btnUndo" class="mini" title="Rückgängig (Strg+Z)">↶</button>
           <button id="btnRedo" class="mini" title="Wiederholen (Strg+Y)">↷</button>
         </div>
         <div class="grp">
-          <button id="btnZoomOut" class="mini">🔍−</button>
-          <button id="btnZoomIn" class="mini">🔍+</button>
-          <label>Takte</label>
+          <button id="btnZoomOut" class="mini" title="Kleiner">➖</button>
+          <button id="btnZoomIn" class="mini" title="Größer">➕</button>
+          <label title="Anzahl Takte">📏</label>
           <input id="bars" type="number" min="1" max="400" value="8" class="num">
         </div>
-        <button id="btnSheet" class="mini" title="Noten und Tabs als Notenblatt ansehen">🎼 Notenblatt</button>
-        <div class="hint">Doppelklick = Note setzen/löschen · Ziehen = verschieben · rechter Rand = Länge · In die Tab klicken + Zahl tippen = Note schreiben</div>
+        <button id="btnSheet" class="mini" title="Noten und Tabs als Notenblatt ansehen">🎼</button>
+        <div class="hint" title="Doppelklick = Note setzen/löschen · Ziehen = verschieben · rechter Rand = Länge · In die Tab klicken + Zahl tippen = Note schreiben">💡</div>
       </div>
       <div id="editor" class="editor"></div>
 
       <div class="dock">
         <nav class="tabs">
-          <button data-tab="drums" class="active">🥁 Schlagzeug</button>
+          <button data-tab="drums" class="active" title="Schlagzeug">🥁 Drums</button>
           <button data-tab="bass">🎸 Bass</button>
-          <button data-tab="accomp">🎹 Klavier &amp; Begleitung</button>
-          <button data-tab="choir">👼 Stimmen</button>
+          <button data-tab="accomp" title="Klavier und Begleitung">🎹 Klavier</button>
+          <button data-tab="choir" title="Fertige Stimmen und Chöre">👼 Chor</button>
           <button data-tab="voices">🎤 Gesang</button>
           <span class="tab-sep"></span>
-          <button data-tab="guitar">🔥 Gitarren-Sound</button>
+          <button data-tab="guitar" title="Gitarren-Sound und Effekte">🔥 Sound</button>
           <button data-tab="extras">💥 Extras</button>
           <button data-tab="mixer">🎚️ Mixer</button>
         </nav>
 
         <div class="tab-body" id="tab-drums">
           <div class="dock-row">
-            <label class="field inline">Rhythmus <select id="drumPreset"></select></label>
-            <label class="field inline">Kit <select id="drumKit"></select></label>
-            <label class="field inline">Fill alle <select id="fillEvery"><option value="0">nie</option><option value="2">2</option><option value="4" selected>4</option><option value="8">8</option></select> Takte</label>
-            <label class="field inline">Crash alle <select id="crashEvery"><option value="0">nie</option><option value="4" selected>4</option><option value="8">8</option></select> Takte</label>
-            <label class="field inline">Swing <input type="range" id="swing" min="0" max="1" step="0.05" value="0"></label>
+            <label class="field inline" title="Rhythmus">🥁 <select id="drumPreset"></select></label>
+            <label class="field inline" title="Drum-Kit">🪘 <select id="drumKit"></select></label>
+            <label class="field inline" title="Fill alle … Takte">🔄 <select id="fillEvery"><option value="0">–</option><option value="2">2</option><option value="4" selected>4</option><option value="8">8</option></select></label>
+            <label class="field inline" title="Crash alle … Takte">💥 <select id="crashEvery"><option value="0">–</option><option value="4" selected>4</option><option value="8">8</option></select></label>
+            <label class="field inline" title="Swing">〰 <input type="range" id="swing" min="0" max="1" step="0.05" value="0"></label>
           </div>
           <div id="seq" class="seq"></div>
         </div>
 
         <div class="tab-body hidden" id="tab-bass">
           <div class="dock-row">
-            <label class="field inline">Basslinie <select id="bassPattern"></select></label>
-            <label class="field inline">Bass-Sound <select id="bassSound"></select></label>
-            <label class="field inline">Lage <select id="bassOct"><option value="-1">tief</option><option value="0" selected>normal</option><option value="1">hoch</option></select></label>
+            <label class="field inline" title="Basslinie">🎵 <select id="bassPattern"></select></label>
+            <label class="field inline" title="Bass-Sound">🔊 <select id="bassSound"></select></label>
+            <label class="field inline" title="Lage">↕ <select id="bassOct"><option value="-1">⬇</option><option value="0" selected>●</option><option value="1">⬆</option></select></label>
           </div>
-          <p class="note-text">Der Bass spielt automatisch die Grundtöne der Akkorde aus der Akkordspur über den Noten. Klick dort auf einen Takt, um den Akkord zu ändern.</p>
           <div id="bassPreview" class="bass-preview"></div>
         </div>
 
         <div class="tab-body hidden" id="tab-guitar">
           <div class="dock-row">
-            <label class="field inline">Noten-Instrument <select id="guitarSound"></select></label>
-            <label class="check-inline"><input type="checkbox" id="fxOnRec" checked> Effekte auch auf die Aufnahme</label>
+            <label class="field inline" title="Instrument für die Noten">🎼 <select id="guitarSound"></select></label>
+            <label class="check-inline" title="Effekte auch auf die Aufnahme"><input type="checkbox" id="fxOnRec" checked> ✨ ● REC</label>
           </div>
           <div id="ampPresets" class="amp-presets"></div>
           <div id="pedals" class="pedals"></div>
         </div>
 
         <div class="tab-body hidden" id="tab-accomp">
-          <p class="note-text" style="margin-top:0">Instrumente, die automatisch die Akkorde aus der Akkordspur begleiten. ▶ = Probehören, ＋ = zum Song hinzufügen.</p>
           <div id="accompGallery" class="choir-gallery"></div>
           <div id="accompLayers" class="voice-list"></div>
         </div>
 
         <div class="tab-body hidden" id="tab-choir">
-          <p class="note-text" style="margin-top:0">Fertige Sängerinnen und Sänger für deinen Song. ▶ = Probehören, ＋ = zum Song hinzufügen. Sie singen die Akkorde aus der Akkordspur oder deine Melodie mit.</p>
           <div id="choirGallery" class="choir-gallery"></div>
           <div id="choirLayers" class="voice-list"></div>
         </div>
 
         <div class="tab-body hidden" id="tab-voices">
           <div class="dock-row">
-            <button id="btnVoiceRec" class="voice-rec"><span class="dot"></span><span id="voiceRecLabel">STIMME AUFNEHMEN</span></button>
-            <button id="btnVoiceLoad" class="btn">🎵 Stimme aus Datei laden</button>
-            <span class="note-text" style="margin:0">🎧 Kopfhörer auf! Der Song läuft mit, während du singst. Die Aufnahme startet an dem Takt, wo der Abspielkopf steht.</span>
+            <button id="btnVoiceRec" class="voice-rec"><span class="dot"></span><span id="voiceRecLabel">REC</span></button>
+            <button id="btnVoiceLoad" class="btn" title="Stimme aus Datei laden">📂</button>
+            <span class="note-text big-ic" style="margin:0" title="Kopfhörer auf! Der Song läuft mit, die Aufnahme startet am Abspielkopf.">🎧</span>
           </div>
           <div id="voiceList" class="voice-list"></div>
         </div>
 
         <div class="tab-body hidden" id="tab-extras">
           <div class="extras">
-            <label class="xbtn"><input type="checkbox" data-x="countIn"><span>🥢 Einzähler<br><small>Sticks 1-2-3-4 vorm Song</small></span></label>
-            <label class="xbtn"><input type="checkbox" data-x="crashStart"><span>💥 Crash zum Start<br><small>Becken auf der Eins</small></span></label>
-            <label class="xbtn"><input type="checkbox" data-x="ending"><span>🎯 Schlussschlag<br><small>Großes Finale am Ende</small></span></label>
-            <label class="xbtn"><input type="checkbox" data-x="applause"><span>👏 Applaus<br><small>Publikum jubelt am Ende</small></span></label>
-            <label class="xbtn"><input type="checkbox" data-x="vinyl"><span>📀 Vinyl-Knistern<br><small>Retro-Plattenspieler</small></span></label>
-            <label class="xbtn"><input type="checkbox" data-x="fadeOut"><span>🌅 Fade-Out<br><small>leise ausblenden (MP3)</small></span></label>
+            <label class="xbtn" title="Sticks 1-2-3-4 vorm Song"><input type="checkbox" data-x="countIn"><span>🥢 Einzähler</span></label>
+            <label class="xbtn" title="Becken auf der Eins"><input type="checkbox" data-x="crashStart"><span>💥 Crash zum Start</span></label>
+            <label class="xbtn" title="Großes Finale am Ende"><input type="checkbox" data-x="ending"><span>🎯 Schlussschlag</span></label>
+            <label class="xbtn" title="Publikum jubelt am Ende"><input type="checkbox" data-x="applause"><span>👏 Applaus</span></label>
+            <label class="xbtn" title="Retro-Plattenspieler"><input type="checkbox" data-x="vinyl"><span>📀 Vinyl-Knistern</span></label>
+            <label class="xbtn" title="leise ausblenden (MP3)"><input type="checkbox" data-x="fadeOut"><span>🌅 Fade-Out</span></label>
           </div>
         </div>
 
@@ -272,9 +269,9 @@
   <div id="chordPop" class="chord-pop hidden"></div>
   <div id="search" class="search hidden">
     <div class="search-box">
-      <input id="searchInput" type="text" placeholder="Suchen: z. B. Klavier, Metal, Chor, Hall, MP3, Stimmgerät …" spellcheck="false" autocomplete="off">
+      <input id="searchInput" type="text" placeholder="🔍 Klavier, Metal, Chor, Hall, MP3 …" spellcheck="false" autocomplete="off">
       <div id="searchList" class="search-list"></div>
-      <div class="search-hint">↑ ↓ auswählen · Enter ausführen · Esc schließen</div>
+      <div class="search-hint">↑ ↓ · ⏎ · Esc</div>
     </div>
   </div>
   <div id="modal" class="modal hidden"><div class="modal-box" id="modalBox"></div></div>
