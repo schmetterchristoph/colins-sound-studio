@@ -10,6 +10,7 @@
   let recSession = null;
   let tuner = null;
   let previewCtx = null;
+  let previewSt = null;      // Hörprobe aus dem Liederbuch
   let bufId = 1;
   let editTarget = 'guitar';
   const editView = new Proxy({}, {
@@ -22,8 +23,10 @@
     const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden');
     clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.add('hidden'), ms || 2800);
   }
-  function modal(html) { $('#modalBox').innerHTML = html; $('#modal').classList.remove('hidden'); return $('#modalBox'); }
-  function closeModal() { $('#modal').classList.add('hidden'); }
+  let modalCleanup = null;
+  function runModalCleanup() { if (modalCleanup) { const f = modalCleanup; modalCleanup = null; try { f(); } catch (e) { console.error(e); } } }
+  function modal(html) { runModalCleanup(); $('#modalBox').className = 'modal-box'; $('#modalBox').innerHTML = html; $('#modal').classList.remove('hidden'); return $('#modalBox'); }
+  function closeModal() { runModalCleanup(); $('#modal').classList.add('hidden'); }
   const fmtTime = (s) => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
   function opt(sel, items, value) {
     sel.innerHTML = items.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
@@ -69,9 +72,9 @@
     if (recSession && recSession.t0) p = (recSession.fromBeat || 0) + Math.max(0, (recSession.ctx.currentTime - recSession.t0) / (60 / st.bpm));
     else if (Engine.isPlaying()) {
       p = Engine.position();
-      const total = Engine.totalBeats(st);
+      const total = Engine.totalBeats(previewSt || st);
       if (p >= total + (st.extras.ending ? 1.5 : 0.2) * (st.bpm / 60)) {
-        if (loop) { startPlay(0); p = 0; } else { Engine.stop(); cursor = 0; p = 0; $('#btnPlay').classList.remove('on'); $('#btnPlay').textContent = '▶'; }
+        if (loop && !previewSt) { startPlay(0); p = 0; } else { Engine.stop(); previewSt = null; cursor = 0; p = 0; $('#btnPlay').classList.remove('on'); $('#btnPlay').textContent = '▶'; }
       }
       if (p >= 0) Editor.scrollToBeat(p);
     }
@@ -841,6 +844,10 @@
     add('Aktion', '💾', 'Projekt speichern', '', saveProject);
     add('Aktion', '📂', 'Projekt öffnen', '', () => { $('#menuList [data-act="open"]').click(); });
     add('Aktion', '✨', 'Neuer Song', '', newSong);
+    add('Aktion', '📚', 'Lieder (Liederbuch)', 'Lieder suchen, Noten ansehen, Spielhilfe', () => openLibrary(), 'liederbuch songs bibliothek');
+    add('Aktion', '💾', 'Meine Lieder', 'gespeicherte Lieder abspielen und öffnen', () => openLibrary(null, 'mine'), 'gespeichert bibliothek abspielen');
+    add('Aktion', '🎬', 'Lern-Video', 'Griffbrett zeigt, was du spielen musst', () => { if (!st.notes.length) { openLibrary(); return; } openLesson(); }, 'lernen video erklaerung anleitung ueben');
+    Songbook.SONGS.forEach((x) => add('Lied', x.practice ? '🎯' : '🎼', x.title, x.by + ' · Noten + Spielhilfe', () => openLibrary(x.id), 'lied song noten ' + x.tags));
     add('Aktion', '🎵', 'Audiodatei laden', 'mp3 wav', importAudio);
     add('Aktion', '🎸', 'Stimmgerät', 'Gitarre stimmen', () => { $('#foldTuner').open = true; if (!tuner) startTuner(); }, 'tuner stimmen');
     add('Aktion', '🎤', 'Gesang aufnehmen', 'eigene Stimme zum Song', () => openTab('voices'), 'singen stimme');
@@ -882,6 +889,295 @@
     const act = $('#searchList .active'); if (act) act.scrollIntoView({ block: 'nearest' });
   }
   function runSearch(i) { const it = searchRes[i]; if (!it) return; closeSearch(); try { it.run(); } catch (e) { console.error(e); } }
+
+
+  // ---------- Lieder: Liederbuch, Spielhilfe, Lern-Video, Meine Lieder ----------
+  let libTab = 'book', libSel = null, libApi = null, libAudio = null;
+  function songState(song, shift) {
+    shift = shift || 0;
+    const s = Engine.defaultState();
+    s.name = song.title; s.bpm = song.bpm; s.rec.bpm = song.bpm; s.minBars = 1; s.swing = song.swing || 0;
+    s.songbook = { id: song.id, shift };
+    const notes = Songbook.parseMelody(song).map((n) => Object.assign({ id: Editor.newId() }, n, { midi: n.midi + shift, string: shift ? null : n.string }));
+    Analysis.assignTabs(notes);
+    s.notes = notes;
+    s.chords = Songbook.chordsOf(song).map((c) => Songbook.transposeChord(c, shift));
+    s.extras = Object.assign(s.extras, { crashStart: !!song.rock, ending: !!song.rock });
+    if (song.rock) { s.guitar.sound = 'electric'; Engine.applyGuitarPreset(s, 'Hard Rock'); s.drums.preset = 'Rock Beat'; s.bass.pattern = 'Achtel Rock'; }
+    else if (song.gen === 'blues') { s.guitar.sound = 'electric'; Engine.applyGuitarPreset(s, 'Blues Bar'); s.drums.preset = 'Blues Shuffle'; s.bass.pattern = 'Aus'; }
+    else {
+      s.guitar.sound = 'acoustic'; Engine.applyGuitarPreset(s, 'Clean');
+      s.drums.preset = song.practice ? 'Nur Metronom' : 'Ballade'; s.mix.drums.on = !song.practice; s.mix.drums.vol = 0.55;
+      s.bass.pattern = song.practice ? 'Aus' : 'Halbe Noten'; s.mix.bass.vol = 0.55;
+      if (!song.practice) s.accomp = [{ id: accompId++, inst: 'piano', style: 'halves', octave: 0, vol: 0.45, on: true }];
+    }
+    s.drums.pattern = Patterns.patternFromPreset(s.drums.preset);
+    return s;
+  }
+  function songHelp(song, s) {
+    const chords = Songbook.chordsOf(song);
+    const uniq = []; chords.forEach((c) => { if (c && !uniq.some((u) => u.root === c.root && u.suffix === c.suffix)) uniq.push(c); });
+    const capo = Songbook.bestCapo(uniq);
+    const shapes = capo.capo ? capo.shapes : uniq;
+    const tabs = s.notes.filter((n) => n.tab);
+    const frets = tabs.map((n) => n.tab.fret);
+    const strs = Array.from(new Set(tabs.map((n) => n.tab.string))).sort().map((i) => Analysis.STRING_NAMES[i]);
+    const fMin = Math.min.apply(null, frets), fMax = Math.max.apply(null, frets);
+    let h = '<ol class="howto">';
+    h += `<li><b>Gitarre stimmen</b> – mit dem Stimmgerät links.</li>`;
+    if (song.practice) h += `<li><b>Griffbereich:</b> Bund ${fMin}–${fMax} auf den Saiten ${strs.join(', ')}. Ein Finger pro Bund, langsam und gleichmäßig.</li>`;
+    else {
+      h += `<li><b>Griffe lernen</b>${capo.capo ? ` – am leichtesten mit <b>Kapodaster im ${capo.capo}. Bund</b>, dann greifst du diese einfachen Griffe:` : ':'}<div class="chord-row">${shapes.map((c) => Songbook.chordSvg(c)).join('')}</div></li>`;
+      h += `<li><b>Begleiten:</b> Pro Takt einen Griff. Schlagmuster <span class="strum">${Songbook.STRUM.join(' ')}</span> (↓ runter, ↑ hoch) – oder für den Anfang einfach 4× ↓ pro Takt.</li>`;
+      h += `<li><b>Melodie:</b> liegt in Bund ${fMin}–${fMax} auf den Saiten ${strs.join(', ')}. Im Editor siehst du jede Note als Tab-Zahl.</li>`;
+    }
+    h += `<li><b>Langsam anfangen:</b> Im Lern-Video zuerst mit 50 %, dann 75 %, dann voller Tempo.</li></ol>`;
+    return h;
+  }
+  function openLibrary(selId, tab) {
+    if (tab) libTab = tab;
+    if (selId) { libSel = selId; libTab = 'book'; }
+    const box = modal(`<h3>📚 Lieder</h3>
+      <div class="lib-tabs"><button data-t="book">🎼 Liederbuch</button><button data-t="mine">💾 Meine Lieder</button></div>
+      <div id="libPane"></div>
+      <div class="modal-actions"><button class="btn primary" id="libClose">Schließen</button></div>`);
+    box.classList.add('wide', 'lib');
+    modalCleanup = () => { stopPreview(); if (libApi) { try { libApi.destroy(); } catch (e) {} libApi = null; } };
+    box.querySelector('#libClose').onclick = closeModal;
+    box.querySelectorAll('.lib-tabs button').forEach((b) => { b.onclick = () => { libTab = b.dataset.t; renderLib(); }; });
+    renderLib();
+  }
+  function stopPreview() {
+    if (previewSt) { Engine.stop(); previewSt = null; $('#btnPlay').classList.remove('on'); $('#btnPlay').textContent = '▶'; }
+    if (libAudio) { libAudio.pause(); URL.revokeObjectURL(libAudio.src); libAudio = null; }
+    $$('.lib-play.on').forEach((b) => { b.classList.remove('on'); b.textContent = '▶'; });
+  }
+  function renderLib() {
+    stopPreview();
+    $$('.lib-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.t === libTab));
+    const pane = $('#libPane'); if (!pane) return;
+    if (libTab === 'mine') return renderMine(pane);
+    pane.innerHTML = `<div class="lib-body"><div class="lib-left">
+        <input id="libQ" type="text" placeholder="Lied suchen …" spellcheck="false" autocomplete="off">
+        <div id="libList" class="lib-list"></div><div id="libOnline" class="lib-online"></div></div>
+        <div class="lib-right" id="libDetail"></div></div>`;
+    const q = $('#libQ'); q.value = renderLib.q || '';
+    q.oninput = () => { renderLib.q = q.value; listBook(); };
+    listBook(); q.focus();
+    if (!libSel) libSel = Songbook.SONGS[0].id;
+    showBookSong(libSel);
+  }
+  function listBook() {
+    const q = norm(($('#libQ') && $('#libQ').value || '').trim());
+    const words = q.split(/\s+/).filter(Boolean);
+    const res = Songbook.SONGS.filter((x) => words.every((w) => norm([x.title, x.by, x.tags].join(' ')).includes(w)));
+    $('#libList').innerHTML = res.map((x) => `<div class="lib-item ${x.id === libSel ? 'on' : ''}" data-id="${x.id}"><span class="ic">${x.practice ? '🎯' : '🎼'}</span><span class="tx">${escapeHtml(x.title)}<small>${escapeHtml(x.by)} · ${'★'.repeat(x.level)}${'☆'.repeat(3 - x.level)}</small></span></div>`).join('') || '<div class="search-empty">Im Liederbuch nicht dabei.</div>';
+    $$('#libList .lib-item').forEach((el) => { el.onclick = () => { libSel = el.dataset.id; $$('#libList .lib-item').forEach((e) => e.classList.toggle('on', e === el)); showBookSong(libSel); }; });
+    const raw = ($('#libQ').value || '').trim();
+    $('#libOnline').innerHTML = raw ? `<p>${res.length ? 'Weitere Lieder' : 'Nicht dabei'}? Online suchen nach „${escapeHtml(raw)}“:</p>
+      <div class="lib-links"><button class="mini" data-u="yt">🎬 Video-Anleitung (YouTube)</button><button class="mini" data-u="ss">🎸 Tabs bei Songsterr</button><button class="mini" data-u="ug">🎸 Tabs bei Ultimate Guitar</button></div>
+      <p class="small">Tipp: Lädst du dort eine Guitar-Pro- oder MIDI-Datei herunter, zieh sie einfach ins Programm – dann hast du die Noten zum Bearbeiten und Abspielen.</p>` : '';
+    $$('#libOnline [data-u]').forEach((b) => { b.onclick = () => openUrl(b.dataset.u === 'yt' ? Songbook.youtubeUrl(raw) : b.dataset.u === 'ss' ? Songbook.songsterrUrl(raw) : Songbook.ugUrl(raw)); });
+  }
+  function openUrl(u) { if (api) api.openExternal(u); else window.open(u, '_blank'); }
+  function showBookSong(id) {
+    const song = Songbook.SONGS.find((x) => x.id === id); if (!song) return;
+    stopPreview();
+    const s = songState(song);
+    const box = $('#libDetail');
+    box.innerHTML = `<div class="lib-head"><div><h4>${escapeHtml(song.title)}</h4><small>${escapeHtml(song.by)} · ${song.bpm} BPM · ${Songbook.bars(song)} Takte · ${'★'.repeat(song.level)}${'☆'.repeat(3 - song.level)}</small></div></div>
+      <div class="lib-actions">
+        <button class="btn lib-play" id="lbPlay">▶</button>
+        <button class="btn primary" id="lbLoad">📥 In den Editor</button>
+        <button class="btn" id="lbLesson">🎬 Lern-Video</button>
+        <button class="btn" id="lbYt">▶ Video auf YouTube</button>
+      </div>
+      <div class="lib-sheet"><div id="libSheet"></div></div>
+      <h5>So spielst du es am einfachsten</h5>${songHelp(song, s)}`;
+    box.querySelector('#lbPlay').onclick = (e) => {
+      const b = e.currentTarget;
+      if (b.classList.contains('on')) { stopPreview(); return; }
+      stopPreview(); Engine.stop(); previewSt = s; Engine.play(s, 0); b.classList.add('on'); b.textContent = '⏹';
+    };
+    box.querySelector('#lbLoad').onclick = () => { if (loadBookSong(song)) closeModal(); };
+    box.querySelector('#lbLesson').onclick = () => { if (loadBookSong(song)) openLesson(); };
+    box.querySelector('#lbYt').onclick = () => openUrl(Songbook.youtubeUrl(song.title));
+    try {
+      if (libApi) { try { libApi.destroy(); } catch (e) {} libApi = null; }
+      libApi = new window.alphaTab.AlphaTabApi(box.querySelector('#libSheet'), {
+        core: { fontDirectory: 'vendor/alphatab/font/', useWorkers: false },
+        display: { scale: 0.8, staveProfile: 'Default' }, player: { enablePlayer: false }
+      });
+      const t = Object.assign({}, s, { bass: Object.assign({}, s.bass, { pattern: 'Aus' }) });
+      libApi.tex(FileIO.buildTex(t), 'all');
+    } catch (e) { console.error(e); }
+  }
+  function loadBookSong(song, shift) {
+    if ((st.notes.length || st.rec.buffer || st.tracks.length) && !(st.songbook && st.songbook.id === song.id) && !confirm('„' + song.title + '“ laden? Dein aktueller Song wird ersetzt – speichere ihn vorher, wenn du ihn behalten willst.')) return false;
+    stopPreview(); Engine.stop();
+    st = songState(song, shift); cursor = 0;
+    if (editTarget !== 'guitar') setEditTarget('guitar');
+    Editor.syncIds(); Editor.resetHistory(); Editor.setWaveform(null); Editor.clearSelection();
+    syncUi(); changed(); syncPanels();
+    toast('🎼 ' + song.title + ' ist geladen – ▶ zum Anhören, Tab-Zahlen im Editor');
+    return true;
+  }
+
+  // Lern-Video: Griffbrett, aktueller Griff und mitlaufende Tabs
+  function openLesson() {
+    const base = st.bpm;
+    const song = st.songbook && Songbook.SONGS.find((x) => x.id === st.songbook.id);
+    const oldCount = st.extras.countIn;
+    const box = modal(`<h3>🎬 Lern-Video</h3><p class="lesson-title">${escapeHtml(st.name)}</p>
+      <div class="lesson">
+        <div class="lesson-chords"><div class="lc-now" id="lcNow"></div><div class="lc-next"><small>danach</small><div id="lcNext"></div></div></div>
+        <canvas id="lessonCv" width="1000" height="350"></canvas>
+      </div>
+      <div class="lesson-bar"><span id="lsInfo">Bereit</span></div>
+      <div class="modal-actions lesson-ctrl">
+        <span class="seg" id="lsSpeed"><button data-f="0.5">🐢 50 %</button><button data-f="0.75">75 %</button><button data-f="1">100 %</button></span>
+        <label class="small"><input type="checkbox" id="lsLoop"> Wiederholen</label>
+        ${song ? '<button class="btn" id="lsYt">▶ YouTube</button>' : ''}
+        <button class="btn primary" id="lsPlay">▶ Start</button><button class="btn" id="lsClose">Schließen</button>
+      </div>`);
+    box.classList.add('wide', 'lesson-box');
+    let raf = 0, lastChord = '';
+    const setSpeed = (f) => {
+      st.bpm = Math.round(base * f); syncUi();
+      $$('#lsSpeed button').forEach((b) => b.classList.toggle('on', +b.dataset.f === f));
+      if (Engine.isPlaying()) startPlay(Math.max(0, Engine.position()));
+    };
+    const cur = st.bpm / base;
+    setSpeed([0.5, 0.75, 1].reduce((a, b) => (Math.abs(b - cur) < Math.abs(a - cur) ? b : a), 1));
+    $$('#lsSpeed button').forEach((b) => { b.onclick = () => setSpeed(+b.dataset.f); });
+    box.querySelector('#lsLoop').checked = loop;
+    box.querySelector('#lsLoop').onchange = (e) => { loop = e.target.checked; $('#btnLoop') && $('#btnLoop').classList.toggle('on', loop); };
+    if (song) box.querySelector('#lsYt').onclick = () => openUrl(Songbook.youtubeUrl(song.title));
+    box.querySelector('#lsPlay').onclick = () => {
+      if (Engine.isPlaying()) { stopPlay(); return; }
+      st.extras.countIn = true; startPlay(0);
+    };
+    box.querySelector('#lsClose').onclick = closeModal;
+    modalCleanup = () => { cancelAnimationFrame(raf); if (Engine.isPlaying()) stopPlay(); st.extras.countIn = oldCount; st.bpm = base; syncUi(); };
+    const cv = box.querySelector('#lessonCv'); const g = cv.getContext('2d');
+    const notes = st.notes.filter((n) => n.tab).slice().sort((a, b) => a.start - b.start);
+    const css = getComputedStyle(document.body);
+    const acc = css.getPropertyValue('--accent').trim() || '#ff5a00';
+    const total = Engine.totalBeats(st);
+    const NAMES = Analysis.STRING_NAMES;
+    function frame() {
+      raf = requestAnimationFrame(frame);
+      if (!document.body.contains(cv)) { cancelAnimationFrame(raf); return; }
+      const playing = Engine.isPlaying();
+      const p = playing ? Engine.position() : -1e9;
+      $('#lsPlay').textContent = playing ? '⏹ Stopp' : '▶ Start';
+      const W = cv.width, H = cv.height;
+      g.clearRect(0, 0, W, H);
+      // Griffbrett
+      const FB = { x: 60, y: 20, w: W - 80, h: 150 }, FR = 13;
+      const fx = (f) => FB.x + (f === 0 ? -22 : ((f - 0.5) / FR) * FB.w);
+      const sy = (s) => FB.y + ((5 - s) / 5) * FB.h;
+      g.fillStyle = '#2a1a10'; g.fillRect(FB.x, FB.y - 8, FB.w, FB.h + 16);
+      g.fillStyle = '#ddd'; g.fillRect(FB.x - 4, FB.y - 8, 5, FB.h + 16);
+      for (let f = 1; f <= FR; f++) { const x = FB.x + (f / FR) * FB.w; g.fillStyle = '#999'; g.fillRect(x - 1, FB.y - 8, 2, FB.h + 16); }
+      [3, 5, 7, 9].forEach((f) => { g.fillStyle = '#5a4030'; g.beginPath(); g.arc(fx(f), FB.y + FB.h / 2, 7, 0, 7); g.fill(); });
+      g.fillStyle = '#5a4030'; [FB.h / 3, (2 * FB.h) / 3].forEach((dy) => { g.beginPath(); g.arc(fx(12), FB.y + dy, 7, 0, 7); g.fill(); });
+      g.font = '12px sans-serif'; g.textAlign = 'center';
+      for (let f = 1; f <= 12; f++) { g.fillStyle = '#888'; g.fillText(String(f), fx(f), FB.y + FB.h + 24); }
+      for (let s = 0; s < 6; s++) { g.strokeStyle = '#ccc'; g.lineWidth = 1 + (5 - s) * 0.4; g.beginPath(); g.moveTo(FB.x, sy(s)); g.lineTo(FB.x + FB.w, sy(s)); g.stroke(); g.fillStyle = '#aaa'; g.textAlign = 'right'; g.fillText(NAMES[s], FB.x - 30, sy(s) + 4); g.textAlign = 'center'; }
+      // kommende Noten (blass, nummeriert) und aktuelle Note (leuchtend)
+      const now = notes.filter((n) => p >= n.start - 0.02 && p < n.start + Math.max(n.dur, 0.25));
+      const next = notes.filter((n) => n.start > p + 0.02).slice(0, 3);
+      next.forEach((n, i) => {
+        g.globalAlpha = 0.55 - i * 0.13; g.fillStyle = '#fff';
+        g.beginPath(); g.arc(fx(n.tab.fret), sy(n.tab.string), 13, 0, 7); g.fill();
+        g.globalAlpha = 1; g.fillStyle = '#000'; g.font = 'bold 12px sans-serif'; g.fillText(String(i + 1), fx(n.tab.fret), sy(n.tab.string) + 4);
+      });
+      g.globalAlpha = 1;
+      now.forEach((n) => {
+        g.shadowColor = acc; g.shadowBlur = 22; g.fillStyle = acc;
+        g.beginPath(); g.arc(fx(n.tab.fret), sy(n.tab.string), 17, 0, 7); g.fill(); g.shadowBlur = 0;
+        g.fillStyle = '#fff'; g.font = 'bold 16px sans-serif'; g.fillText(String(n.tab.fret), fx(n.tab.fret), sy(n.tab.string) + 6);
+      });
+      // mitlaufende Tabulatur
+      const TB = { x: 60, y: 236, w: W - 80, h: 100 }, span = 8, ph = TB.x + TB.w * 0.25;
+      const pp = Math.max(p, 0), bx = (b) => ph + ((b - pp) / span) * TB.w;
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(TB.x, TB.y - 8, TB.w, TB.h + 16);
+      const ty = (s) => TB.y + ((5 - s) / 5) * TB.h;
+      for (let s = 0; s < 6; s++) { g.strokeStyle = '#666'; g.lineWidth = 1; g.beginPath(); g.moveTo(TB.x, ty(s)); g.lineTo(TB.x + TB.w, ty(s)); g.stroke(); g.fillStyle = '#888'; g.textAlign = 'right'; g.font = '12px sans-serif'; g.fillText(NAMES[s], TB.x - 8, ty(s) + 4); }
+      g.textAlign = 'center';
+      g.save(); g.beginPath(); g.rect(TB.x, TB.y - 30, TB.w, TB.h + 40); g.clip();
+      for (let b = Math.floor((pp - span) / 4) * 4; b < pp + span; b += 4) {
+        if (b < 0) continue; const x = bx(b); g.strokeStyle = '#999'; g.beginPath(); g.moveTo(x, TB.y); g.lineTo(x, TB.y + TB.h); g.stroke();
+        const c = st.chords[b / 4]; if (c) { g.fillStyle = acc; g.font = 'bold 14px sans-serif'; g.fillText(Analysis.chordName(c), x + 18, TB.y - 14); }
+      }
+      notes.forEach((n) => {
+        const x = bx(n.start); if (x < TB.x - 20 || x > TB.x + TB.w + 20) return;
+        const on = now.includes(n);
+        g.fillStyle = on ? acc : '#111'; g.fillRect(x - 10, ty(n.tab.string) - 9, 20, 18);
+        g.fillStyle = on ? '#fff' : '#eee'; g.font = 'bold 14px sans-serif'; g.fillText(String(n.tab.fret), x, ty(n.tab.string) + 5);
+      });
+      g.restore();
+      g.strokeStyle = acc; g.lineWidth = 3; g.beginPath(); g.moveTo(ph, TB.y - 12); g.lineTo(ph, TB.y + TB.h + 12); g.stroke(); g.lineWidth = 1;
+      // Griff jetzt / danach
+      const bar = Math.max(0, Math.floor(pp / 4));
+      const cNow = st.chords[bar] || null;
+      let nb = bar + 1; while (nb < st.chords.length && st.chords[nb] && cNow && st.chords[nb].root === cNow.root && st.chords[nb].suffix === cNow.suffix) nb++;
+      const cNext = st.chords[nb] || null;
+      const key = (cNow ? cNow.root + cNow.suffix : '-') + '/' + (cNext ? cNext.root + cNext.suffix : '-');
+      if (key !== lastChord) {
+        lastChord = key;
+        $('#lcNow').innerHTML = cNow ? Songbook.chordSvg(cNow, true) : '<div class="lc-empty">–</div>';
+        $('#lcNext').innerHTML = cNext ? Songbook.chordSvg(cNext) : '';
+      }
+      let info;
+      if (!playing) info = 'Drück ▶ Start – es wird 1-2-3-4 eingezählt. Leuchtender Punkt = jetzt spielen, Zahlen = die nächsten Töne.';
+      else if (p < 0) info = 'Gleich geht\'s los … ' + Math.ceil(-p);
+      else {
+        const n = now[0];
+        info = `Takt ${bar + 1} von ${Math.ceil(total / 4)}` + (n ? ` · Saite ${NAMES[n.tab.string]}, Bund ${n.tab.fret} (${Analysis.noteName(n.midi)})` : '') + (cNow ? ` · Griff ${Analysis.chordName(cNow)}` : '');
+      }
+      const el = $('#lsInfo'); if (el.textContent !== info) el.textContent = info;
+    }
+    frame();
+  }
+
+  async function renderMine(pane) {
+    pane.innerHTML = `<div class="mine-top"><button class="btn primary" id="mnSave">💾 Aktuellen Song hier speichern</button><span class="small" id="mnPath"></span></div><div id="mnList" class="mine-list"><p>Lädt …</p></div>`;
+    pane.querySelector('#mnSave').onclick = async () => {
+      if (!api) { saveProject(); return; }
+      const p = await api.storeSong(st.name, serialize()); if (p) { toast('💾 „' + st.name + '“ gespeichert'); renderMine(pane); }
+    };
+    if (!api) { pane.querySelector('#mnList').innerHTML = '<p>„Meine Lieder“ gibt es in der installierten App (EXE).</p>'; return; }
+    const info = await api.info(); pane.querySelector('#mnPath').textContent = 'Ordner: ' + info.songsFolder;
+    const list = await api.listSongs();
+    const box = pane.querySelector('#mnList');
+    if (!list.length) { box.innerHTML = '<p>Noch keine Lieder gespeichert. Klick oben auf „Aktuellen Song hier speichern“ – oder exportiere ein MP3.</p>'; return; }
+    const ic = { colin: '🎸', mp3: '🎵', wav: '🎧' };
+    box.innerHTML = list.map((f, i) => `<div class="mine-item" data-i="${i}"><button class="mini lib-play" data-a="play">▶</button><span class="ic">${ic[f.ext] || '🎵'}</span><span class="tx">${escapeHtml(f.name)}<small>${f.ext === 'colin' ? 'Projekt (bearbeitbar)' : f.ext.toUpperCase() + '-Datei'} · ${new Date(f.mtime).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })} · ${(f.size / 1048576).toFixed(1)} MB</small></span>
+      ${f.ext === 'colin' ? '<button class="mini" data-a="open">📂 Öffnen</button>' : ''}<button class="mini" data-a="folder">📁</button><button class="mini" data-a="del">🗑</button></div>`).join('');
+    box.onclick = async (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      const f = list[+b.closest('.mine-item').dataset.i];
+      if (b.dataset.a === 'folder') api.showInFolder(f.path);
+      if (b.dataset.a === 'del') { if (await api.deleteSong(f.path)) renderMine(pane); }
+      if (b.dataset.a === 'open') { const d = await api.readSong(f.path); if (d) { try { await loadProject(new TextDecoder().decode(d)); closeModal(); } catch (err) { toast('Konnte nicht geöffnet werden.'); } } }
+      if (b.dataset.a === 'play') {
+        const was = b.classList.contains('on'); stopPreview(); if (was) return;
+        const d = await api.readSong(f.path); if (!d) return;
+        if (f.ext === 'colin') {
+          try {
+            const s = await parseProject(new TextDecoder().decode(d));
+            Engine.stop(); previewSt = s; Engine.play(s, 0);
+          } catch (err) { toast('Konnte nicht abgespielt werden.'); return; }
+        } else {
+          libAudio = new Audio(URL.createObjectURL(new Blob([d], { type: f.ext === 'mp3' ? 'audio/mpeg' : 'audio/wav' })));
+          libAudio.onended = () => stopPreview(); libAudio.play();
+        }
+        b.classList.add('on'); b.textContent = '⏹';
+      }
+    };
+  }
 
   // ---------- Mixer ----------
   function buildMixer() {
@@ -1161,6 +1457,14 @@
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json])); a.download = st.name + '.colin'; a.click(); }
   }
   async function loadProject(json) {
+    const next = await parseProject(json);
+    Engine.stop(); st = next; cursor = 0;
+    if (editTarget !== 'guitar') { editTarget = 'guitar'; $$('#editTarget button').forEach((b) => b.classList.toggle('on', b.dataset.t === 'guitar')); Editor.setMode('guitar'); }
+    Editor.syncIds(); Editor.resetHistory(); Editor.setWaveform(st.rec.buffer);
+    syncUi(); changed();
+    toast('📂 ' + st.name + ' geladen');
+  }
+  async function parseProject(json) {
     const obj = JSON.parse(json);
     if (!obj || obj.app !== 'colins-sound-studio') throw new Error('Keine Colins-Sound-Studio-Datei');
     const s = obj.song; const base = Engine.defaultState();
@@ -1179,11 +1483,7 @@
       const b = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(fromB64(t.wav)); b._id = bufId++;
       next.tracks.push({ id: trackId++, name: t.name, bpm: t.bpm, offset: t.offset, vol: t.vol, on: t.on !== false, fx: t.fx || 'natural', buffer: b });
     }
-    Engine.stop(); st = next; cursor = 0;
-    if (editTarget !== 'guitar') { editTarget = 'guitar'; $$('#editTarget button').forEach((b) => b.classList.toggle('on', b.dataset.t === 'guitar')); Editor.setMode('guitar'); }
-    Editor.syncIds(); Editor.resetHistory(); Editor.setWaveform(st.rec.buffer);
-    syncUi(); changed();
-    toast('📂 ' + st.name + ' geladen');
+    return next;
   }
   async function importAudio() {
     let data, name;
@@ -1336,6 +1636,8 @@
       if (a === 'wav') exportSong('wav');
       if (a === 'import') importAudio();
       if (a === 'help') showHelp();
+      if (a === 'lib') openLibrary();
+      if (a === 'mine') openLibrary(null, 'mine');
       if (a === 'score') importScore();
       if (a === 'sheet') showSheet();
       if (a === 'gp') exportGp();
@@ -1377,6 +1679,8 @@
     $('#tunerMode').onchange = () => { localStorage.setItem('css-tmode', $('#tunerMode').value); paintTunerStrings(-1); };
     // Suche
     $('#btnSearch').onclick = openSearch;
+    $('#btnLib').onclick = () => openLibrary();
+    $('#btnLesson').onclick = () => { if (!st.notes.length) { toast('Erst ein Lied laden oder Noten aufnehmen.'); openLibrary(); return; } openLesson(); };
     $('#search').onclick = (e) => { if (e.target.id === 'search') closeSearch(); const it = e.target.closest('.search-item'); if (it) runSearch(+it.dataset.i); };
     $('#searchInput').oninput = () => { searchSel = 0; renderSearch(); };
     $('#searchInput').onkeydown = (e) => {
@@ -1448,5 +1752,5 @@
   }
 
   window.addEventListener('DOMContentLoaded', init);
-  window.__css = { get state() { return st; }, loadProject, serialize, importScoreFile, showSheet, setEditTarget, midi: (d) => onMidiMessage({ data: d, timeStamp: performance.now() }), exportSong, Engine, analyzeRecording, setState: (s) => { st = s; syncUi(); changed(); } };
+  window.__css = { get state() { return st; }, openLibrary, openLesson, loadBookSong: (id, k) => loadBookSong(Songbook.SONGS.find((x) => x.id === id), k), songState, loadProject, serialize, importScoreFile, showSheet, setEditTarget, midi: (d) => onMidiMessage({ data: d, timeStamp: performance.now() }), exportSong, Engine, analyzeRecording, setState: (s) => { st = s; syncUi(); changed(); } };
 })();

@@ -14,6 +14,9 @@ Gitarre ins Mikrofon spielen – das Studio hört zu, schreibt **Noten und Tabs*
 | ✋ Editor | Noten per Drag & Drop verschieben, Länge ziehen, Doppelklick setzt/löscht, Mehrfachauswahl, Einrasten, Transponieren, Rückgängig, Tab-Zahl anklicken = andere Saite |
 | ✍️ Tabs tippen | Saite in der Tabulatur anklicken und Bund-Zahl tippen, ← → weiter, ↑ ↓ Saite wechseln, + / − Länge |
 | 🎹 Klavier & Begleitung | Leiste „IM SONG“ schaltet Schlagzeug, Bass, Klavier, Orgel, Streicher usw. mit einem Klick dazu · 8 Begleit-Instrumente mit 6 Spielweisen (Akkorde, Halbe, Viertel, Offbeat, Schlagen, Arpeggio) |
+| 📚 Lieder | Liederbuch mit 16 freien Liedern (Volkslieder, Klassik) und 4 Übungen: suchen, anklicken = Noten + Tabs, Spielhilfe mit Griffbildern, Kapo-Tipp und Schlagmuster. Nicht dabei? Direkt bei YouTube, Songsterr oder Ultimate Guitar suchen |
+| 🎬 Lern-Video | Griffbrett zeigt im Takt, welche Saite und welchen Bund du spielst, dazu der aktuelle und nächste Griff und mitlaufende Tabs, Tempo 50 / 75 / 100 % |
+| 💾 Meine Lieder | Songs mit einem Klick speichern, Liste aller gespeicherten Lieder und MP3s, direkt abspielen und öffnen |
 | 🔍 Suche | Suchfenster (Strg+F) findet alle Sounds, Rhythmen, Stimmen, Effekte und Funktionen |
 | 👼 Fertige Stimmen | 13 Gesangsstimmen zum Hinterlegen: Chor „Aah“, Chor „Ooh“, Gospel-Chor, Engelsstimmen, Sängerin „Laa“, Sänger „Ooh“, Pop-Backings, Bass-Chor, Mönchs-Chor, Kinderchor, Summen, Stadion-Chor, Robo-Chor – singen die Akkorde (halten, halbe, Viertel, Antworten) oder die Melodie mit |
 | 🎤 Gesang aufnehmen | Beliebig viele Gesangs-/Sprachspuren zum laufenden Song aufnehmen oder laden, je Spur ein Stimm-Effekt: Natürlich, Konzert-Hall, Stadion-Echo, Chor, Harmonie (3 Stimmen), Doppelt, Roboter, Monster, Mickey, Altes Radio, Megafon, Alien |

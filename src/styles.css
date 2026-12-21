@@ -412,3 +412,50 @@ input[type=range] { accent-color: var(--accent); }
 .tuner-ticks { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgba(255,255,255,.25) 0 1px, transparent 1px 10%); }
 .needle { top: 2px; height: 26px; width: 4px; transition: left .08s linear; }
 .tuner-scale-labels { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-dim); margin: 2px 0 6px; }
+
+/* ---------- Lieder / Liederbuch ---------- */
+.lib-btn { background: var(--grad); color: #fff; font-weight: 700; border: none; }
+.modal-box.lib, .modal-box.lesson-box { max-height: 92vh; overflow: auto; }
+.lib-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+.lib-tabs button { background: #111; color: var(--text); border: 1px solid #333; border-radius: 8px; padding: 7px 14px; cursor: pointer; font-weight: 700; }
+.lib-tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.lib-body { display: grid; grid-template-columns: 300px 1fr; gap: 14px; min-height: 60vh; }
+.lib-left { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.lib-left input { width: 100%; padding: 10px 12px; font-size: 15px; background: #050505; color: var(--text); border: 1px solid var(--accent); border-radius: 8px; }
+.lib-list { flex: 1; overflow: auto; max-height: 52vh; border: 1px solid #222; border-radius: 8px; }
+.lib-item, .mine-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; cursor: pointer; border-bottom: 1px solid #1a1a1a; }
+.lib-item:hover, .mine-item:hover { background: rgba(255,255,255,.05); }
+.lib-item.on { background: var(--accent); color: #fff; }
+.lib-item .ic, .mine-item .ic { font-size: 20px; }
+.lib-item .tx, .mine-item .tx { flex: 1; display: flex; flex-direction: column; }
+.lib-item small, .mine-item small { color: var(--text-dim); font-size: 11px; }
+.lib-item.on small { color: #fff; }
+.lib-online p { margin: 4px 0; font-size: 13px; }
+.lib-online .small, .small { font-size: 11px; color: var(--text-dim); }
+.lib-links { display: flex; flex-direction: column; gap: 4px; }
+.lib-right { overflow: auto; max-height: 66vh; padding-right: 4px; }
+.lib-head h4 { margin: 0; font-size: 22px; }
+.lib-head small { color: var(--text-dim); }
+.lib-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.lib-play.on { background: var(--accent); color: #fff; }
+.lib-sheet { background: #fff; border-radius: 8px; padding: 4px; max-height: 300px; overflow: auto; }
+.lib-right h5 { font-size: 16px; margin: 14px 0 4px; color: var(--accent); }
+.howto { padding-left: 20px; line-height: 1.6; }
+.howto li { margin-bottom: 6px; }
+.chord-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.chord-svg { color: var(--text); background: rgba(255,255,255,.04); border-radius: 8px; }
+.chord-svg .dot { fill: var(--accent); }
+.strum { font-size: 18px; letter-spacing: 4px; color: var(--accent); font-weight: 700; }
+.mine-top { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+.mine-list { max-height: 60vh; overflow: auto; border: 1px solid #222; border-radius: 8px; min-height: 120px; }
+.mine-list p { padding: 12px; }
+.lesson { display: flex; gap: 14px; align-items: stretch; }
+.lesson canvas { flex: 1; width: 100%; min-width: 0; background: #0b0b0b; border-radius: 10px; border: 1px solid #333; }
+.lesson-chords { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 160px; }
+.lc-next { display: flex; flex-direction: column; align-items: center; opacity: .7; }
+.lc-empty { font-size: 40px; color: var(--text-dim); height: 180px; display: flex; align-items: center; }
+.lesson-title { margin: -6px 0 8px; font-size: 18px; color: var(--text); }
+.lesson-bar { margin-top: 8px; padding: 8px 12px; background: #050505; border-radius: 8px; font-size: 15px; min-height: 22px; }
+.lesson-ctrl { align-items: center; flex-wrap: wrap; }
+.lesson-ctrl .seg button.on { background: var(--accent); color: #fff; }
+@media (max-width: 1000px) { .lib-body { grid-template-columns: 1fr; } .lesson { flex-direction: column; } .lesson-chords { flex-direction: row; width: auto; } }

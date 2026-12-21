@@ -123,6 +123,43 @@ ipcMain.handle('file:saveBytes', async (_e, { name, ext, label, data }) => {
   return res.filePath;
 });
 
+// ---------- Meine Lieder (Ordner Musik/Colins Sound Studio) ----------
+const SONG_EXT = ['.colin', '.mp3', '.wav'];
+function insideSongs(p) {
+  const root = path.resolve(songsFolder());
+  const full = path.resolve(String(p || ''));
+  return full.startsWith(root + path.sep) && SONG_EXT.includes(path.extname(full).toLowerCase()) ? full : null;
+}
+ipcMain.handle('songs:list', () => {
+  const root = songsFolder();
+  try { fs.mkdirSync(root, { recursive: true }); } catch (e) {}
+  let files = [];
+  try { files = fs.readdirSync(root); } catch (e) { return []; }
+  return files.filter((f) => SONG_EXT.includes(path.extname(f).toLowerCase())).map((f) => {
+    const full = path.join(root, f); const stt = fs.statSync(full);
+    return { name: f.replace(/\.[^.]+$/, ''), file: f, path: full, ext: path.extname(f).slice(1).toLowerCase(), size: stt.size, mtime: stt.mtimeMs };
+  }).sort((a, b) => b.mtime - a.mtime);
+});
+ipcMain.handle('songs:read', (_e, p) => {
+  const full = insideSongs(p); if (!full) return null;
+  const buf = fs.readFileSync(full);
+  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+});
+ipcMain.handle('songs:save', (_e, { name, json }) => {
+  const safe = String(name || 'Mein Song').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'Mein Song';
+  const root = songsFolder(); fs.mkdirSync(root, { recursive: true });
+  const full = path.join(root, safe + '.colin');
+  fs.writeFileSync(full, json, 'utf8');
+  return full;
+});
+ipcMain.handle('songs:delete', async (_e, p) => {
+  const full = insideSongs(p); if (!full) return false;
+  const r = await dialog.showMessageBox(win, { type: 'question', buttons: ['Löschen', 'Abbrechen'], defaultId: 1, cancelId: 1, message: '„' + path.basename(full) + '“ in den Papierkorb legen?' });
+  if (r.response !== 0) return false;
+  await shell.trashItem(full);
+  return true;
+});
+
 // ---------- Teilen ----------
 ipcMain.handle('share:showInFolder', (_e, p) => { shell.showItemInFolder(p); return true; });
 
@@ -137,7 +174,7 @@ ipcMain.handle('share:copyFile', (_e, p) => {
 });
 
 ipcMain.handle('share:open', (_e, target) => {
-  const allowed = /^(mailto:|https:\/\/(web\.whatsapp\.com|wa\.me|api\.whatsapp\.com|t\.me|telegram\.me|www\.dropbox\.com|drive\.google\.com|wetransfer\.com|github\.com)\b)/;
+  const allowed = /^(mailto:|https:\/\/(web\.whatsapp\.com|wa\.me|api\.whatsapp\.com|t\.me|telegram\.me|www\.dropbox\.com|drive\.google\.com|wetransfer\.com|github\.com|www\.youtube\.com|www\.songsterr\.com|www\.ultimate-guitar\.com)\b)/;
   if (typeof target === 'string' && (allowed.test(target) || target.startsWith('whatsapp:'))) {
     shell.openExternal(target);
     return true;

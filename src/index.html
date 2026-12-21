@@ -37,12 +37,16 @@
     </div>
 
     <div class="top-tools">
+      <button id="btnLib" class="mini lib-btn" title="Liederbuch: Lieder suchen, Noten und Spielhilfe, Meine Lieder">📚 Lieder</button>
+      <button id="btnLesson" class="mini" title="Lern-Video: Griffbrett zeigt, was du spielen musst">🎬 Lernen</button>
       <button id="btnSearch" class="mini search-btn" title="Suchen (Strg+F)">🔍 Suchen</button>
       <button id="btnExport" class="btn-export" title="Fertigen Song als MP3 speichern und teilen">🔥 MP3 SPEICHERN</button>
       <div class="menu">
         <button class="mini" id="btnMenu">☰ Projekt</button>
         <div class="menu-list" id="menuList">
           <button data-act="new">✨ Neuer Song</button>
+          <button data-act="lib">📚 Liederbuch</button>
+          <button data-act="mine">💾 Meine Lieder</button>
           <button data-act="open">📂 Projekt öffnen</button>
           <button data-act="save">💾 Projekt speichern</button>
           <button data-act="import">🎵 Audiodatei laden</button>
@@ -284,6 +288,7 @@
   <script src="js/engine.js"></script>
   <script src="js/editor.js"></script>
   <script src="js/fileio.js"></script>
+  <script src="js/songbook.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
