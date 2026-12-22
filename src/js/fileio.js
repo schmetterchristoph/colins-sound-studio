@@ -174,7 +174,7 @@
     const ppq = 480;
     const tempo = Math.round(60000000 / st.bpm);
     const head = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, 4, (ppq >> 8) & 255, ppq & 255];
-    const t0 = trackChunk([nameEv(st.name || 'Colins Sound Studio'), { t: 0, o: 0, d: [0xff, 0x51, 3, (tempo >> 16) & 255, (tempo >> 8) & 255, tempo & 255] }, { t: 0, o: 0, d: [0xff, 0x58, 4, 4, 2, 24, 8] }]);
+    const t0 = trackChunk([nameEv(st.name || 'Colins Sound Studio'), { t: 0, o: 0, d: [0xff, 0x51, 3, (tempo >> 16) & 255, (tempo >> 8) & 255, tempo & 255] }, { t: 0, o: 0, d: [0xff, 0x58, 4, Engine.bpb(st), 2, 24, 8] }]);
     const gProg = ['electric', 'muted'].includes(st.guitar.sound) ? 29 : st.guitar.sound === 'acoustic' ? 25 : st.guitar.sound === 'piano' ? 0 : st.guitar.sound === 'organ' ? 18 : st.guitar.sound === 'strings' ? 48 : 30;
     const t1 = trackChunk([nameEv('Gitarre'), { t: 0, o: 0, d: [0xc0, gProg] }].concat(noteEvs(st.notes, 0, ppq)));
     const t2 = trackChunk([nameEv('Bass'), { t: 0, o: 0, d: [0xc1, 33] }].concat(noteEvs(Engine.bassEvents(st), 1, ppq)));
@@ -188,7 +188,8 @@
   function split(len) { const out = []; while (len > 0) { const d = DUR.find((x) => x[0] <= len); out.push(d); len -= d[0]; } return out; }
 
   // notes -> alphaTex-Takte; tuning = offene Saiten tief->hoch
-  function texTrack(notes, bars, tuning) {
+  function texTrack(notes, bars, tuning, bpb) {
+    const BL = (bpb || 4) * 4;
     const ns = tuning.length;
     const q = notes.map((n) => {
       const s = Math.max(0, Math.round(n.start * 4));
@@ -205,7 +206,7 @@
     const out = [];
     let carry = null; // überhängende Noten in den nächsten Takt
     for (let bar = 0; bar < bars; bar++) {
-      const b0 = bar * 16, b1 = b0 + 16;
+      const b0 = bar * BL, b1 = b0 + BL;
       const evs = [];
       if (carry) { evs.push({ s: b0, e: Math.min(b1, carry.e), notes: carry.notes, tie: true }); carry = carry.e > b1 ? { e: carry.e, notes: carry.notes } : null; }
       const inBar = q.filter((n) => n.s >= b0 && n.s < b1);
@@ -238,7 +239,7 @@
         cur = ev.e;
       });
       if (cur < b1) rest(b1 - cur);
-      out.push(parts.join(' '));
+      out.push((bar === 0 && BL !== 16 ? '\\ts ' + BL / 4 + ' 4 ' : '') + parts.join(' '));
     }
     return out.join(' | ');
   }
@@ -249,9 +250,9 @@
     const bars = Engine.bars(st);
     const esc = (s) => String(s || '').replace(/["\\]/g, '');
     let tex = `\\title "${esc(st.name)}" \\subtitle "Colins Sound Studio" \\tempo ${st.bpm} .`;
-    tex += ` \\track "Gitarre" \\staff {score tabs} \\tuning ${texTuning(Analysis.TUNING)} . ` + texTrack(st.notes, bars, Analysis.TUNING);
+    tex += ` \\track "Gitarre" \\staff {score tabs} \\tuning ${texTuning(Analysis.TUNING)} . ` + texTrack(st.notes, bars, Analysis.TUNING, Engine.bpb(st));
     const bass = Engine.bassEvents(st);
-    if (bass.length) tex += ` \\track "Bass" \\staff {score tabs} \\tuning ${texTuning(Analysis.BASS_TUNING)} . \\clef F4 ` + texTrack(bass, bars, Analysis.BASS_TUNING);
+    if (bass.length) tex += ` \\track "Bass" \\staff {score tabs} \\tuning ${texTuning(Analysis.BASS_TUNING)} . \\clef F4 ` + texTrack(bass, bars, Analysis.BASS_TUNING, Engine.bpb(st));
     return tex;
   };
 

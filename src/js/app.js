@@ -79,11 +79,12 @@
       if (p >= 0) Editor.scrollToBeat(p);
     }
     const beat = Math.max(0, p);
-    $('#lcdPos').textContent = `${Math.floor(beat / 4) + 1} . ${Math.floor(beat % 4) + 1}`;
+    const bpb = Engine.bpb(st);
+    $('#lcdPos').textContent = `${Math.floor(beat / bpb) + 1} . ${Math.floor(beat % bpb) + 1}`;
     $('#lcdTime').textContent = fmtTime((beat * 60) / st.bpm);
     Editor.draw(beat);
     // Lauflicht im Drum-Sequencer
-    const step = Math.floor((beat % 4) * 4);
+    const step = Math.floor((beat % bpb) * 4);
     const playing = Engine.isPlaying() || (recSession && recSession.t0);
     $$('.seq .cell').forEach((c) => c.classList.toggle('now', !!playing && +c.dataset.step === step));
     requestAnimationFrame(tick);
@@ -180,14 +181,14 @@
       };
     }
     const voice = kind === 'voice' || midiOnly;
-    const fromBeat = voice ? Math.floor(cursor / 4) * 4 : 0;
+    const fromBeat = voice ? Math.floor(cursor / Engine.bpb(st)) * Engine.bpb(st) : 0;
     if (src && !voice && $('#optMonitor').checked) {
       const fxIn = Sounds.buildFx(ctx, ctx.destination, st.guitar.fx, st.bpm); src.connect(fxIn);
     }
     const spb = 60 / st.bpm;
     const countIn = $('#optCount').checked;
     const startAt = ctx.currentTime + 0.25;
-    const lead = countIn ? 4 * spb : 0;
+    const lead = countIn ? Engine.bpb(st) * spb : 0;
     if (voice) {
       const full = Object.assign({}, st, { extras: Object.assign({}, st.extras, { ending: false, applause: false }) });
       Engine.schedule(ctx, ctx.destination, full, fromBeat, { startAt, leadIn: lead, metronome: st.metronome });
@@ -198,7 +199,7 @@
       band.mix.rec.on = false; band.mix.synth.on = false;
       Engine.schedule(ctx, ctx.destination, band, 0, { startAt, leadIn: lead, metronome: false });
     } else if (countIn) {
-      for (let i = 0; i < 4; i++) Sounds.drum(ctx, ctx.destination, 'sticks', startAt + i * spb, 1, 'rock');
+      for (let i = 0; i < Engine.bpb(st); i++) Sounds.drum(ctx, ctx.destination, 'sticks', startAt + i * spb, 1, 'rock');
     }
     session.t0 = startAt + lead;
     session.kind = kind; session.fromBeat = fromBeat;
@@ -540,7 +541,10 @@
     const fileMode = st.drums.preset === 'Eigene Noten' && st.drumHits.length;
     info.textContent = fileMode ? `📄 Das Schlagzeug spielt ${st.drumHits.length} Schläge aus deiner Datei. Ein Klick ins Raster oder ein Rhythmus schaltet zurück auf das Muster.` : '';
     info.style.display = fileMode ? '' : 'none';
+    const nSteps = Engine.bpb(st) * 4;
+    $('#seq').style.gridTemplateColumns = `110px repeat(${nSteps}, 1fr)`;
     $$('.seq .cell').forEach((c) => {
+      c.style.display = +c.dataset.step >= nSteps ? 'none' : '';
       const v = st.drums.pattern[c.dataset.row][+c.dataset.step];
       c.classList.toggle('on', v === 1); c.classList.toggle('acc', v === 2);
     });
@@ -630,7 +634,7 @@
     st.tracks.forEach((tr) => {
       const d = document.createElement('div'); d.className = 'vtrack';
       const len = tr.buffer ? fmtTime(tr.buffer.duration * tr.bpm / st.bpm) : '–';
-      d.innerHTML = `<div><input type="text" value="${escapeHtml(tr.name)}"><div class="vinfo">ab Takt ${Math.floor(tr.offset / 4) + 1} · ${len}</div></div>
+      d.innerHTML = `<div><input type="text" value="${escapeHtml(tr.name)}"><div class="vinfo">ab Takt ${Math.floor(tr.offset / Engine.bpb(st)) + 1} · ${len}</div></div>
         <div class="chips">${Sounds.VOICES.map((v) => `<button data-v="${v.id}" title="${v.desc}" class="${v.id === tr.fx ? 'active' : ''}">${v.icon} ${v.name}</button>`).join('')}</div>
         <input type="range" min="0" max="1.5" step="0.01" value="${tr.vol}" title="Lautstärke">
         <button class="mini play-from" title="Song ab dieser Stimme abspielen">▶</button>
@@ -665,7 +669,7 @@
     }
     try {
       const buf = toMono(await new OfflineAudioContext(1, 1, 44100).decodeAudioData(data));
-      addVoiceTrack(buf, st.bpm, Math.floor(cursor / 4) * 4, name.replace(/\.[^.]+$/, ''));
+      addVoiceTrack(buf, st.bpm, Math.floor(cursor / Engine.bpb(st)) * Engine.bpb(st), name.replace(/\.[^.]+$/, ''));
     } catch (e) { toast('Datei konnte nicht gelesen werden.'); }
   }
   function toMono(buf) {
@@ -894,9 +898,9 @@
   // ---------- Lieder: Liederbuch, Spielhilfe, Lern-Video, Meine Lieder ----------
   let libTab = 'book', libSel = null, libApi = null, libAudio = null;
   function songState(song, shift) {
-    shift = shift || 0;
+    shift = (shift || 0) + (song.tr || 0);
     const s = Engine.defaultState();
-    s.name = song.title; s.bpm = song.bpm; s.rec.bpm = song.bpm; s.minBars = 1; s.swing = song.swing || 0;
+    s.name = song.title; s.bpm = song.bpm; s.rec.bpm = song.bpm; s.minBars = 1; s.swing = song.swing || 0; s.beatsPerBar = song.meter || 4;
     s.songbook = { id: song.id, shift };
     const notes = Songbook.parseMelody(song).map((n) => Object.assign({ id: Editor.newId() }, n, { midi: n.midi + shift, string: shift ? null : n.string }));
     Analysis.assignTabs(notes);
@@ -907,15 +911,15 @@
     else if (song.gen === 'blues') { s.guitar.sound = 'electric'; Engine.applyGuitarPreset(s, 'Blues Bar'); s.drums.preset = 'Blues Shuffle'; s.bass.pattern = 'Aus'; }
     else {
       s.guitar.sound = 'acoustic'; Engine.applyGuitarPreset(s, 'Clean');
-      s.drums.preset = song.practice ? 'Nur Metronom' : 'Ballade'; s.mix.drums.on = !song.practice; s.mix.drums.vol = 0.55;
-      s.bass.pattern = song.practice ? 'Aus' : 'Halbe Noten'; s.mix.bass.vol = 0.55;
+      s.drums.preset = song.practice ? 'Nur Metronom' : song.meter === 3 ? 'Walzer' : 'Ballade'; s.mix.drums.on = !song.practice; s.mix.drums.vol = 0.55;
+      s.bass.pattern = song.practice ? 'Aus' : song.meter === 3 ? 'Walzer' : 'Halbe Noten'; s.mix.bass.vol = 0.55;
       if (!song.practice) s.accomp = [{ id: accompId++, inst: 'piano', style: 'halves', octave: 0, vol: 0.45, on: true }];
     }
     s.drums.pattern = Patterns.patternFromPreset(s.drums.preset);
     return s;
   }
   function songHelp(song, s) {
-    const chords = Songbook.chordsOf(song);
+    const chords = s.chords;
     const uniq = []; chords.forEach((c) => { if (c && !uniq.some((u) => u.root === c.root && u.suffix === c.suffix)) uniq.push(c); });
     const capo = Songbook.bestCapo(uniq);
     const shapes = capo.capo ? capo.shapes : uniq;
@@ -937,7 +941,7 @@
   function openLibrary(selId, tab) {
     if (tab) libTab = tab;
     if (selId) { libSel = selId; libTab = 'book'; }
-    const box = modal(`<h3>📚 Lieder</h3>
+    const box = modal(`<h3>📚 Lieder <small class="lib-count">${Songbook.SONGS.length}</small></h3>
       <div class="lib-tabs"><button data-t="book">🎼 Liederbuch</button><button data-t="mine">💾 Meine Lieder</button></div>
       <div id="libPane"></div>
       <div class="modal-actions"><button class="btn primary" id="libClose">Schließen</button></div>`);
@@ -970,8 +974,12 @@
   function listBook() {
     const q = norm(($('#libQ') && $('#libQ').value || '').trim());
     const words = q.split(/\s+/).filter(Boolean);
-    const res = Songbook.SONGS.filter((x) => words.every((w) => norm([x.title, x.by, x.tags].join(' ')).includes(w)));
-    $('#libList').innerHTML = res.map((x) => `<div class="lib-item ${x.id === libSel ? 'on' : ''}" data-id="${x.id}"><span class="ic">${x.practice ? '🎯' : '🎼'}</span><span class="tx">${escapeHtml(x.title)}<small>${escapeHtml(x.by)} · ${'★'.repeat(x.level)}${'☆'.repeat(3 - x.level)}</small></span></div>`).join('') || '<div class="search-empty">Im Liederbuch nicht dabei.</div>';
+    const res = Songbook.SONGS.filter((x) => words.every((w) => norm([x.title, x.by, x.tags, x.cat].join(' ')).includes(w)));
+    const CI = { 'Kinderlieder & Feste': '🎈', 'Weihnachten': '🎄', 'Volkslieder & Folk': '🪕', 'Gospel & Spirituals': '🙌', 'Klassik': '🎻', 'Übungen': '🎯' };
+    $('#libList').innerHTML = Songbook.CATS.map((cat) => {
+      const items = res.filter((x) => x.cat === cat); if (!items.length) return '';
+      return `<div class="lib-cat">${CI[cat] || '🎼'} ${cat} <small>${items.length}</small></div>` + items.map((x) => `<div class="lib-item ${x.id === libSel ? 'on' : ''}" data-id="${x.id}"><span class="ic">${CI[x.cat] || '🎼'}</span><span class="tx">${escapeHtml(x.title)}<small>${escapeHtml(x.by)} · ${'★'.repeat(x.level)}${'☆'.repeat(3 - x.level)}${x.meter === 3 ? ' · 3/4' : ''}</small></span></div>`).join('');
+    }).join('') || '<div class="search-empty">Im Liederbuch nicht dabei.</div>';
     $$('#libList .lib-item').forEach((el) => { el.onclick = () => { libSel = el.dataset.id; $$('#libList .lib-item').forEach((e) => e.classList.toggle('on', e === el)); showBookSong(libSel); }; });
     const raw = ($('#libQ').value || '').trim();
     $('#libOnline').innerHTML = raw ? `<p>${res.length ? 'Weitere Lieder' : 'Nicht dabei'}? Online suchen nach „${escapeHtml(raw)}“:</p>
@@ -985,7 +993,7 @@
     stopPreview();
     const s = songState(song);
     const box = $('#libDetail');
-    box.innerHTML = `<div class="lib-head"><div><h4>${escapeHtml(song.title)}</h4><small>${escapeHtml(song.by)} · ${song.bpm} BPM · ${Songbook.bars(song)} Takte · ${'★'.repeat(song.level)}${'☆'.repeat(3 - song.level)}</small></div></div>
+    box.innerHTML = `<div class="lib-head"><div><h4>${escapeHtml(song.title)}</h4><small>${escapeHtml(song.by)} · ${song.bpm} BPM · ${song.meter === 3 ? '3/4' : '4/4'} · ${Songbook.bars(song)} Takte · ${'★'.repeat(song.level)}${'☆'.repeat(3 - song.level)}</small></div></div>
       <div class="lib-actions">
         <button class="btn lib-play" id="lbPlay">▶</button>
         <button class="btn primary" id="lbLoad">📥 In den Editor</button>
@@ -1064,6 +1072,7 @@
     const css = getComputedStyle(document.body);
     const acc = css.getPropertyValue('--accent').trim() || '#ff5a00';
     const total = Engine.totalBeats(st);
+    const BPB = Engine.bpb(st);
     const NAMES = Analysis.STRING_NAMES;
     function frame() {
       raf = requestAnimationFrame(frame);
@@ -1107,9 +1116,9 @@
       for (let s = 0; s < 6; s++) { g.strokeStyle = '#666'; g.lineWidth = 1; g.beginPath(); g.moveTo(TB.x, ty(s)); g.lineTo(TB.x + TB.w, ty(s)); g.stroke(); g.fillStyle = '#888'; g.textAlign = 'right'; g.font = '12px sans-serif'; g.fillText(NAMES[s], TB.x - 8, ty(s) + 4); }
       g.textAlign = 'center';
       g.save(); g.beginPath(); g.rect(TB.x, TB.y - 30, TB.w, TB.h + 40); g.clip();
-      for (let b = Math.floor((pp - span) / 4) * 4; b < pp + span; b += 4) {
+      for (let b = Math.floor((pp - span) / BPB) * BPB; b < pp + span; b += BPB) {
         if (b < 0) continue; const x = bx(b); g.strokeStyle = '#999'; g.beginPath(); g.moveTo(x, TB.y); g.lineTo(x, TB.y + TB.h); g.stroke();
-        const c = st.chords[b / 4]; if (c) { g.fillStyle = acc; g.font = 'bold 14px sans-serif'; g.fillText(Analysis.chordName(c), x + 18, TB.y - 14); }
+        const c = st.chords[b / BPB]; if (c) { g.fillStyle = acc; g.font = 'bold 14px sans-serif'; g.fillText(Analysis.chordName(c), x + 18, TB.y - 14); }
       }
       notes.forEach((n) => {
         const x = bx(n.start); if (x < TB.x - 20 || x > TB.x + TB.w + 20) return;
@@ -1120,7 +1129,7 @@
       g.restore();
       g.strokeStyle = acc; g.lineWidth = 3; g.beginPath(); g.moveTo(ph, TB.y - 12); g.lineTo(ph, TB.y + TB.h + 12); g.stroke(); g.lineWidth = 1;
       // Griff jetzt / danach
-      const bar = Math.max(0, Math.floor(pp / 4));
+      const bar = Math.max(0, Math.floor(pp / BPB));
       const cNow = st.chords[bar] || null;
       let nb = bar + 1; while (nb < st.chords.length && st.chords[nb] && cNow && st.chords[nb].root === cNow.root && st.chords[nb].suffix === cNow.suffix) nb++;
       const cNext = st.chords[nb] || null;
@@ -1135,7 +1144,7 @@
       else if (p < 0) info = 'Gleich geht\'s los … ' + Math.ceil(-p);
       else {
         const n = now[0];
-        info = `Takt ${bar + 1} von ${Math.ceil(total / 4)}` + (n ? ` · Saite ${NAMES[n.tab.string]}, Bund ${n.tab.fret} (${Analysis.noteName(n.midi)})` : '') + (cNow ? ` · Griff ${Analysis.chordName(cNow)}` : '');
+        info = `Takt ${bar + 1} von ${Math.ceil(total / BPB)}` + (n ? ` · Saite ${NAMES[n.tab.string]}, Bund ${n.tab.fret} (${Analysis.noteName(n.midi)})` : '') + (cNow ? ` · Griff ${Analysis.chordName(cNow)}` : '');
       }
       const el = $('#lsInfo'); if (el.textContent !== info) el.textContent = info;
     }
@@ -1579,7 +1588,7 @@
 
   // ---------- UI synchronisieren ----------
   function syncUi() {
-    $('#songName').value = st.name; $('#bpm').value = st.bpm; $('#bars').value = Engine.bars(st);
+    $('#songName').value = st.name; $('#bpm').value = st.bpm; $('#bars').value = Engine.bars(st); $('#meterSel').value = String(Engine.bpb(st)); paintSeq();
     $('#drumPreset').value = st.drums.preset || ''; $('#drumKit').value = st.drums.kit;
     $('#fillEvery').value = st.drums.fillEvery; $('#crashEvery').value = st.drums.crashEvery; $('#swing').value = st.swing;
     $('#bassPattern').value = st.bass.pattern; $('#bassSound').value = st.bass.sound; $('#bassOct').value = st.bass.octave;
@@ -1619,6 +1628,7 @@
     $('#btnVoiceLoad').onclick = loadVoiceFile;
     $('#btnLoop').onclick = () => { loop = !loop; $('#btnLoop').classList.toggle('on', loop); };
     $('#bpm').onchange = () => setBpm(+$('#bpm').value);
+    $('#meterSel').onchange = () => { st.beatsPerBar = +$('#meterSel').value; if (st.beatsPerBar === 3 && st.drums.preset !== 'Eigene Noten') { st.drums.preset = 'Walzer'; st.drums.pattern = Patterns.patternFromPreset('Walzer'); if (st.bass.pattern !== 'Aus' && st.bass.pattern !== 'Eigene Noten') st.bass.pattern = 'Walzer'; } syncUi(); paintSeq(); changed(); toast(st.beatsPerBar === 3 ? '🎻 3/4 Walzer-Takt' : '🎸 4/4 Takt'); };
     $('#bpmUp').onclick = () => setBpm(st.bpm + 1); $('#bpmDown').onclick = () => setBpm(st.bpm - 1);
     $('#btnTap').onclick = tap;
     $('#btnMetro').onclick = () => { st.metronome = !st.metronome; $('#btnMetro').classList.toggle('on', st.metronome); changed(); };

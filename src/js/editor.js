@@ -119,12 +119,13 @@
       }
     }
     // Raster
+    const bpb = Engine.bpb(st);
     for (let b = b0; b <= b1; b++) {
       for (let s = 0; s < 4; s++) {
         const bt = b + s / 4; const x = bx(bt);
         if (x < KEYS) continue;
-        g.fillStyle = s === 0 ? (b % 4 === 0 ? C.bar : C.line) : 'rgba(255,255,255,0.03)';
-        g.fillRect(x, RULER, b % 4 === 0 && s === 0 ? 1.5 : 1, L.h - RULER);
+        g.fillStyle = s === 0 ? (b % bpb === 0 ? C.bar : C.line) : 'rgba(255,255,255,0.03)';
+        g.fillRect(x, RULER, b % bpb === 0 && s === 0 ? 1.5 : 1, L.h - RULER);
       }
     }
     // Songende
@@ -134,15 +135,15 @@
     // Lineal
     g.fillStyle = C.panel; g.fillRect(0, 0, W, RULER);
     g.font = '600 12px Oswald, sans-serif'; g.textBaseline = 'middle';
-    for (let b = Math.floor(b0 / 4) * 4; b <= b1; b += 4) {
+    for (let b = Math.floor(b0 / bpb) * bpb; b <= b1; b += bpb) {
       const x = bx(b); if (x < KEYS - 2) continue;
-      g.fillStyle = C.dim; g.fillText(String(b / 4 + 1), x + 4, RULER / 2);
+      g.fillStyle = C.dim; g.fillText(String(b / bpb + 1), x + 4, RULER / 2);
     }
     // Akkordspur
     g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(KEYS, RULER, W, CHORDS);
     const bars = Engine.bars(st);
-    for (let bar = Math.floor(b0 / 4); bar < Math.min(bars, b1 / 4 + 1); bar++) {
-      const x = bx(bar * 4); if (x + zoom * 4 < KEYS) continue;
+    for (let bar = Math.floor(b0 / bpb); bar < Math.min(bars, b1 / bpb + 1); bar++) {
+      const x = bx(bar * bpb); if (x + zoom * bpb < KEYS) continue;
       const c = st.chords[bar];
       const label = c ? Analysis.chordName(c) : (Engine.chordFor(st, bar) ? '·' : '+');
       g.fillStyle = c ? C.accent2 : C.dim;
@@ -303,7 +304,7 @@
     if (e.button !== 0) return;
     const h = hit(e); const st = getSt();
     if (h.area === 'ruler') { if (cb.onSeek) cb.onSeek(Math.max(0, q(xb(h.x)))); return; }
-    if (h.area === 'chords') { const bar = Math.floor(xb(h.x) / 4); if (bar >= 0 && cb.onChord) cb.onChord(bar, e.clientX, e.clientY); return; }
+    if (h.area === 'chords') { const bar = Math.floor(xb(h.x) / Engine.bpb(getSt())); if (bar >= 0 && cb.onChord) cb.onChord(bar, e.clientX, e.clientY); return; }
     if (h.area === 'keys') { if (cb.onPreview) cb.onPreview(HIGH - Math.floor((h.y - layout().rollTop) / layout().rowH)); return; }
     if (h.area === 'tab') {
       const L = layout(), NS = tun().length, tt = L.tabTop + 14, sp = (TAB_H - 30) / (NS - 1);

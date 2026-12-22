@@ -57,8 +57,9 @@
     (st.tracks || []).forEach((t) => { if (t.buffer) b = Math.max(b, t.offset + (t.buffer.duration * t.bpm) / 60); });
     return b;
   };
-  E.bars = (st) => Math.max(st.minBars, Math.ceil(E.contentBeats(st) / 4 - 0.02));
-  E.totalBeats = (st) => E.bars(st) * 4;
+  E.bpb = (st) => (st && (st.__raw || st).beatsPerBar) || 4; // Schläge pro Takt (4/4 oder 3/4)
+  E.bars = (st) => Math.max(st.minBars, Math.ceil(E.contentBeats(st) / E.bpb(st) - 0.02));
+  E.totalBeats = (st) => E.bars(st) * E.bpb(st);
 
   // gestreckte Aufnahme (Tempo geändert, Tonhöhe bleibt)
   let stretchKey = null, stretchBuf = null;
@@ -111,18 +112,19 @@
     const out = [];
     const bars = E.bars(st);
     if (st.drums.preset === 'Eigene Noten' && st.drumHits && st.drumHits.length) {
-      st.drumHits.forEach((h) => { if (h.beat < bars * 4) out.push(h); });
+      st.drumHits.forEach((h) => { if (h.beat < bars * E.bpb(st)) out.push(h); });
       return out;
     }
     const pat = st.drums.pattern;
     const swingB = (step) => (step % 4 === 2 ? st.swing / 6 : step % 2 === 1 ? st.swing / 12 : 0);
+    const bpb = E.bpb(st), steps = bpb * 4;
     for (let bar = 0; bar < bars; bar++) {
       const fill = st.drums.fillEvery > 0 && (bar + 1) % st.drums.fillEvery === 0 && bar < bars - 1;
-      for (let step = 0; step < 16; step++) {
-        const beat = bar * 4 + step / 4 + swingB(step);
-        if (fill && step >= 12) {
-          out.push({ id: ['snare', 'snare', 'tom1', 'tom2'][step - 12], beat, vel: 1 });
-          if (step === 12) out.push({ id: 'kick', beat, vel: 1 });
+      for (let step = 0; step < steps; step++) {
+        const beat = bar * bpb + step / 4 + swingB(step);
+        if (fill && step >= steps - 4) {
+          out.push({ id: ['snare', 'snare', 'tom1', 'tom2'][step - steps + 4], beat, vel: 1 });
+          if (step === steps - 4) out.push({ id: 'kick', beat, vel: 1 });
           continue;
         }
         Sounds.DRUM_ROWS.forEach((r) => {
@@ -143,7 +145,7 @@
   // Bass-Noten in Beats (aus Basslinie + Akkorden oder aus importierter Datei)
   E.bassEvents = function (st) {
     const bars = E.bars(st);
-    if (st.bass.pattern === 'Eigene Noten') return (st.bassNotes || []).filter((n) => n.start < bars * 4).map((n) => Object.assign({}, n, { midi: n.midi + st.bass.octave * 12 }));
+    if (st.bass.pattern === 'Eigene Noten') return (st.bassNotes || []).filter((n) => n.start < bars * E.bpb(st)).map((n) => Object.assign({}, n, { midi: n.midi + st.bass.octave * 12 }));
     const out = [];
     const bp = Patterns.BASS[st.bass.pattern] || [];
     const swingB = (step) => (step % 4 === 2 ? st.swing / 6 : step % 2 === 1 ? st.swing / 12 : 0);
@@ -152,7 +154,8 @@
       if (!c) continue;
       const root = 28 + ((c.root - 4 + 12) % 12) + st.bass.octave * 12;
       const minor = Analysis.chordIsMinor(c);
-      bp.forEach(([step, iv, len]) => out.push({ midi: root + Patterns.interval(iv, minor), start: bar * 4 + step / 4 + swingB(step), dur: (len / 4) * 0.92, vel: 0.9 }));
+      const bpb = E.bpb(st);
+      bp.forEach(([step, iv, len]) => { if (step < bpb * 4) out.push({ midi: root + Patterns.interval(iv, minor), start: bar * bpb + step / 4 + swingB(step), dur: (Math.min(len, bpb * 4 - step) / 4) * 0.92, vel: 0.9 }); });
     }
     return out;
   };
@@ -162,7 +165,8 @@
     opts = opts || {};
     const spb = 60 / st.bpm;
     const bars = E.bars(st);
-    const endBeat = bars * 4;
+    const bpb = E.bpb(st);
+    const endBeat = bars * bpb;
     const lead = opts.leadIn || 0; // Sekunden vor Beat 0 (Einzähler im Export)
     const t0 = (opts.startAt || ctx.currentTime + 0.12) + lead;
     const T = (beat) => t0 + (beat - fromBeat) * spb;
@@ -182,7 +186,7 @@
 
     // Einzähler
     if (lead > 0) {
-      for (let i = 0; i < 4; i++) Sounds.drum(ctx, drumBus, 'sticks', t0 - lead + i * spb, 1, st.drums.kit);
+      for (let i = 0; i < bpb; i++) Sounds.drum(ctx, drumBus, 'sticks', t0 - lead + i * spb, 1, st.drums.kit);
     }
 
     // --- Drums ---
@@ -263,7 +267,21 @@
           arr.forEach((m, k) => Sounds.guitarNote(ctx, out, m, T(s0) + sw(beat) * spb + (strumDir ? k * 0.012 : 0), (beat + len - s0) * spb * 0.95, vel / Math.sqrt(list.length) * 1.4, info.sound));
         };
         const full = [bassTone].concat(tones);
-        const b0 = bar * 4;
+        const b0 = bar * bpb;
+        if (bpb === 3) { // Walzer-Takt
+          switch (layer.style) {
+            case 'chords': play(b0, 3, full, 0.8); break;
+            case 'offbeat': [0.5, 1.5, 2.5].forEach((q) => play(b0 + q, 0.35, tones, 0.75)); break;
+            case 'strum': {
+              const strum = full.concat(tones.map((m) => m + 12)).slice(0, 6);
+              [[0, 1, 'D', 0.9], [1, 0.5, 'D', 0.7], [1.5, 0.5, 'U', 0.55], [2, 0.5, 'D', 0.7], [2.5, 0.5, 'U', 0.55]].forEach(([q, l, d, v]) => play(b0 + q, l, strum, v, d));
+              break;
+            }
+            case 'arpeggio': [tones[0], tones[1], tones[2], tones[0] + 12, tones[2], tones[1]].forEach((m, k) => play(b0 + k * 0.5, 0.5, [m], 0.7)); break;
+            default: play(b0, 1, full, 0.8); play(b0 + 1, 0.9, tones, 0.6); play(b0 + 2, 0.9, tones, 0.6); // um-pa-pa
+          }
+          continue;
+        }
         switch (layer.style) {
           case 'chords': play(b0, 4, full, 0.8); break;
           case 'halves': play(b0, 2, full, 0.8); play(b0 + 2, 2, tones, 0.7); break;
@@ -302,7 +320,7 @@
         });
         return;
       }
-      const hits = { chords: [[0, 4]], halves: [[0, 2], [2, 2]], beats: [[0, 0.85], [1, 0.85], [2, 0.85], [3, 0.85]], offbeat: [[1, 0.9], [3, 0.9]] }[layer.mode] || [[0, 4]];
+      const hits = (bpb === 3 ? { chords: [[0, 3]], halves: [[0, 2], [2, 1]], beats: [[0, 0.85], [1, 0.85], [2, 0.85]], offbeat: [[1, 0.9], [2, 0.9]] } : { chords: [[0, 4]], halves: [[0, 2], [2, 2]], beats: [[0, 0.85], [1, 0.85], [2, 0.85], [3, 0.85]], offbeat: [[1, 0.9], [3, 0.9]] })[layer.mode] || [[0, bpb]];
       for (let bar = 0; bar < bars; bar++) {
         const c = chordFor(st, bar); if (!c) continue;
         const ct = Analysis.CHORD_TYPES.find((x) => x.suffix === c.suffix) || Analysis.CHORD_TYPES[0];
@@ -316,7 +334,7 @@
         }
         if (v.bass && !v.solo) { let b = c.root; while (b > center - 12) b -= 12; while (b < center - 24) b += 12; pitches.push(b); }
         hits.forEach(([beatOff, len], hi) => {
-          const beat = bar * 4 + beatOff;
+          const beat = bar * bpb + beatOff;
           if (beat + len <= fromBeat) return;
           const s0 = Math.max(beat, fromBeat);
           const ps = v.solo && hi % 2 === 1 ? [pitches[0] + (ct.iv[1] || 7)] : pitches;
@@ -328,7 +346,7 @@
 
     // --- Metronom (nur live) ---
     if (opts.metronome) {
-      for (let b = Math.ceil(fromBeat); b < endBeat; b++) Sounds.drum(ctx, master, 'click', T(b), b % 4 === 0 ? 2 : 1);
+      for (let b = Math.ceil(fromBeat); b < endBeat; b++) Sounds.drum(ctx, master, 'click', T(b), b % bpb === 0 ? 2 : 1);
     }
 
     // --- Extras ---
@@ -352,7 +370,8 @@
   E.play = function (st, fromBeat, onEnd) {
     E.stop();
     const ctx = E.newContext({ sampleRate: 44100 });
-    const info = E.schedule(ctx, ctx.destination, st, fromBeat, { metronome: st.metronome });
+    const lead = st.extras.countIn && fromBeat <= 0.001 ? (60 / st.bpm) * E.bpb(st) : 0;
+    const info = E.schedule(ctx, ctx.destination, st, fromBeat, { metronome: st.metronome, leadIn: lead });
     live = { ctx, info, fromBeat, onEnd };
     return live;
   };
@@ -368,7 +387,7 @@
   // ---------- Export ----------
   E.render = async function (st) {
     const sr = 44100;
-    const lead = st.extras.countIn ? (60 / st.bpm) * 4 : 0;
+    const lead = st.extras.countIn ? (60 / st.bpm) * E.bpb(st) : 0;
     const spb = 60 / st.bpm;
     const dur = lead + E.totalBeats(st) * spb + (st.extras.ending ? 2.2 : 0.8) + (st.extras.applause ? 5.5 : 0) + 0.3;
     const oc = new OfflineAudioContext(2, Math.ceil(dur * sr), sr);

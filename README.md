@@ -14,7 +14,7 @@ Gitarre ins Mikrofon spielen – das Studio hört zu, schreibt **Noten und Tabs*
 | ✋ Editor | Noten per Drag & Drop verschieben, Länge ziehen, Doppelklick setzt/löscht, Mehrfachauswahl, Einrasten, Transponieren, Rückgängig, Tab-Zahl anklicken = andere Saite |
 | ✍️ Tabs tippen | Saite in der Tabulatur anklicken und Bund-Zahl tippen, ← → weiter, ↑ ↓ Saite wechseln, + / − Länge |
 | 🎹 Klavier & Begleitung | Leiste „IM SONG“ schaltet Schlagzeug, Bass, Klavier, Orgel, Streicher usw. mit einem Klick dazu · 8 Begleit-Instrumente mit 6 Spielweisen (Akkorde, Halbe, Viertel, Offbeat, Schlagen, Arpeggio) |
-| 📚 Lieder | Liederbuch mit 16 freien Liedern (Volkslieder, Klassik) und 4 Übungen: suchen, anklicken = Noten + Tabs, Spielhilfe mit Griffbildern, Kapo-Tipp und Schlagmuster. Nicht dabei? Direkt bei YouTube, Songsterr oder Ultimate Guitar suchen |
+| 📚 Lieder | Liederbuch mit 25 freien Liedern (Kinderlieder, Weihnachten, Folk, Gospel, Klassik) und 8 Übungen, nach Gruppen sortiert: suchen, anklicken = Noten + Tabs, Spielhilfe mit Griffbildern, Kapo-Tipp und Schlagmuster. Nicht dabei? Direkt bei YouTube, Songsterr oder Ultimate Guitar suchen |
 | 🎬 Lern-Video | Griffbrett zeigt im Takt, welche Saite und welchen Bund du spielst, dazu der aktuelle und nächste Griff und mitlaufende Tabs, Tempo 50 / 75 / 100 % |
 | 💾 Meine Lieder | Songs mit einem Klick speichern, Liste aller gespeicherten Lieder und MP3s, direkt abspielen und öffnen |
 | 🔍 Suche | Suchfenster (Strg+F) findet alle Sounds, Rhythmen, Stimmen, Effekte und Funktionen |
@@ -25,7 +25,7 @@ Gitarre ins Mikrofon spielen – das Studio hört zu, schreibt **Noten und Tabs*
 | 🎸 Bass | 13 Basslinien, folgt automatisch den Akkorden, 4 Bass-Sounds |
 | 🔥 Gitarren-Sound | 9 Pedale (Kompressor, Auto-Wah, Verzerrer, Amp-EQ, Chorus, Phaser, Tremolo, Echo, Hall) und 12 Presets von Clean bis Metal |
 | 🤘 Band-Styles | Hard Rock, Metal, Punk, Blues, Rock'n'Roll, Grunge, Funk, Disco, Reggae, Surf, Ballade, Trap – ein Klick stellt alles ein |
-| ⏱ Tempo | 40–260 BPM, TAP-Tempo, Metronom; die Aufnahme wird ohne Tonhöhenänderung mitgestreckt |
+| ⏱ Tempo | 4/4- oder 3/4-Takt (Walzer), 40–260 BPM, TAP-Tempo, Metronom; die Aufnahme wird ohne Tonhöhenänderung mitgestreckt |
 | 💥 Extras | Einzähler, Crash zum Start, Schlussschlag, Applaus, Vinyl-Knistern, Fade-Out |
 | 📥 MIDI & Guitar Pro | Import von .mid, .gp3/.gp4/.gp5, .gpx, .gp (GP7/8) und MusicXML: Spuren für Gitarre, Bass und Schlagzeug wählen, auch per Drag & Drop. Gitarre und Bass im Editor bearbeiten, Notenblatt mit Noten + Tabs, Export als Guitar Pro (.gp) und MIDI |
 | 💾 Export | MP3 (192 kbit/s) oder WAV, Projekt speichern/öffnen (.colin), Audiodatei laden |

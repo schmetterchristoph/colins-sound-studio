@@ -473,3 +473,17 @@ aside .field[title] { flex-direction: row; align-items: center; gap: 8px; font-s
 aside .field[title] > select, aside .field[title] > input[type=range] { flex: 1; min-width: 0; }
 aside .field[title] > b { font-size: 13px; min-width: 48px; }
 aside .row2 > .field { min-width: 0; } aside .row2 > .field select { width: 100%; }
+
+/* 1.1.0: größeres Liederbuch */
+.modal-box.lib { width: 96vw; max-width: 1400px; }
+.lib-body { grid-template-columns: 400px 1fr; min-height: 70vh; }
+.lib-list { max-height: 64vh; }
+.lib-item { padding: 10px 12px; font-size: 16px; }
+.lib-item .ic { font-size: 24px; }
+.lib-item small { font-size: 12px; }
+.lib-cat { position: sticky; top: 0; z-index: 1; background: var(--panel2); padding: 7px 12px; font-weight: 700; font-size: 14px; color: var(--accent2); border-bottom: 1px solid var(--accent); }
+.lib-cat small { color: var(--text-dim); font-weight: 400; }
+.lib-count { font-family: sans-serif; font-size: 16px; color: var(--text-dim); -webkit-text-fill-color: var(--text-dim); }
+.lib-right { max-height: 72vh; }
+.lib-sheet { max-height: 380px; }
+.meter-sel { width: auto; }

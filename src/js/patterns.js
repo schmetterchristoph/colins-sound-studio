@@ -18,6 +18,7 @@
     'Surf':           { kick: 'x...x...x...x...', snare: '..x...x...x.x.xx', hihat: 'x.x.x.x.x.x.x.x.' },
     'Hip-Hop':        { kick: 'x.....x...x..x..', snare: '....X.......X...', hihat: 'x.x.x.x.x.x.xxx.' },
     'Trap':           { kick: 'x.......x.....x.', snare: '........X.......', hihat: 'xxxxxxx.xxxxxxxx', clap: '........x.......' },
+    'Walzer':         { kick: 'x...........', snare: '....x...x...', hihat: 'x.x.x.x.x.x.' },
     'Nur Metronom':   { hihat: 'X...x...x...x...' },
     'Leer':           {}
   };
@@ -39,6 +40,7 @@
     'Ganze Noten': [[0,'R',16]],
     'Halbe Noten': [[0,'R',8],[8,'5',8]],
     'Viertel': [[0,'R',4],[4,'R',4],[8,'R',4],[12,'R',4]],
+    'Walzer': [[0,'R',4],[4,'5',4],[8,'5',4]],
     'Punk 16tel': Array.from({ length: 16 }, (_, i) => [i, 'R', 1]),
     'Metal Galopp': [[0,'R',2],[2,'R',1],[3,'R',1],[4,'R',2],[6,'R',1],[7,'R',1],[8,'R',2],[10,'R',1],[11,'R',1],[12,'R',2],[14,'R',1],[15,'R',1]],
     'Oktaven Disco': [[0,'R',2],[2,'8',2],[4,'R',2],[6,'8',2],[8,'R',2],[10,'8',2],[12,'R',2],[14,'8',2]],
