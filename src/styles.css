@@ -487,3 +487,14 @@ aside .row2 > .field { min-width: 0; } aside .row2 > .field select { width: 100%
 .lib-right { max-height: 72vh; }
 .lib-sheet { max-height: 380px; }
 .meter-sel { width: auto; }
+
+/* 1.1.1: grosser Lautsprecher im Hintergrund */
+.speaker-bg { position: fixed; z-index: 0; pointer-events: none; top: 84px; bottom: 10px; left: 300px; right: 0; display: flex; justify-content: center; opacity: .95; --boom: 0; }
+.speaker-bg svg { height: 100%; width: auto; filter: drop-shadow(0 0 40px var(--glow)); }
+.speaker-bg .spk-cone { transform: scale(calc(1 + var(--boom) * .045)); transition: transform 40ms linear; }
+.speaker-bg .spk-tweeter { transform-origin: 300px 135px; transform: scale(calc(1 + var(--boom) * .03)); }
+body:not(.speaker) .speaker-bg { display: none; }
+body.speaker .dock { background: color-mix(in srgb, var(--bg2) 62%, transparent); backdrop-filter: blur(1px); }
+body.speaker .ed-toolbar, body.speaker .inst-bar { background: color-mix(in srgb, var(--bg2) 70%, transparent); }
+@media (max-width: 1400px) { .speaker-bg { left: 260px; } }
+body.speaker .editor { background: transparent; }

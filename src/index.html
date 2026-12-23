@@ -8,6 +8,30 @@
 </head>
 <body data-theme="fire">
   <div class="bg-fx"></div>
+  <div class="speaker-bg" id="speakerBg" aria-hidden="true"><svg viewBox="0 0 600 1000" preserveAspectRatio="xMidYMid meet">
+  <defs>
+    <linearGradient id="spkBox" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#232226"/><stop offset=".5" stop-color="#121114"/><stop offset="1" stop-color="#070708"/></linearGradient>
+    <pattern id="spkTolex" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="none"/><circle cx="1.5" cy="1.5" r=".8" fill="#fff" opacity=".035"/><circle cx="4.5" cy="4.5" r=".8" fill="#000" opacity=".25"/></pattern>
+    <radialGradient id="spkRim" cx=".5" cy=".45" r=".6"><stop offset=".8" stop-color="#1d1d20"/><stop offset=".93" stop-color="#3b3b40"/><stop offset="1" stop-color="#0b0b0c"/></radialGradient>
+    <radialGradient id="spkSurround" cx=".45" cy=".4" r=".65"><stop offset=".8" stop-color="#121214"/><stop offset=".9" stop-color="#2c2c31"/><stop offset="1" stop-color="#050506"/></radialGradient>
+    <radialGradient id="spkCone" cx=".42" cy=".38" r=".75"><stop offset="0" stop-color="#3a3a40"/><stop offset=".45" stop-color="#18181b"/><stop offset="1" stop-color="#050506"/></radialGradient>
+    <radialGradient id="spkCap" cx=".38" cy=".33" r=".8"><stop offset="0" stop-color="#5a5a62"/><stop offset=".5" stop-color="#202024"/><stop offset="1" stop-color="#060607"/></radialGradient>
+    <radialGradient id="spkScrew" cx=".35" cy=".35" r=".7"><stop offset="0" stop-color="#ddd"/><stop offset="1" stop-color="#444"/></radialGradient>
+    <linearGradient id="spkMetal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#e5e5e8"/><stop offset=".5" stop-color="#7a7a80"/><stop offset="1" stop-color="#2a2a2e"/></linearGradient>
+  </defs>
+  <rect x="10" y="10" width="580" height="980" rx="34" fill="url(#spkBox)" stroke="#000" stroke-width="6"/>
+  <rect x="10" y="10" width="580" height="980" rx="34" fill="url(#spkTolex)"/>
+  <rect x="30" y="30" width="540" height="940" rx="22" fill="none" stroke="var(--accent)" stroke-opacity=".5" stroke-width="3"/>
+  <path d="M10 90 V44 Q10 10 44 10 H90 V30 H52 Q30 30 30 52 V90 Z" fill="url(#spkMetal)"/>
+  <path d="M590 90 V44 Q590 10 556 10 H510 V30 H548 Q570 30 570 52 V90 Z" fill="url(#spkMetal)"/>
+  <path d="M10 910 V956 Q10 990 44 990 H90 V970 H52 Q30 970 30 948 V910 Z" fill="url(#spkMetal)"/>
+  <path d="M590 910 V956 Q590 990 556 990 H510 V970 H548 Q570 970 570 948 V910 Z" fill="url(#spkMetal)"/>
+  <g class="spk-tweeter"><circle cx="300" cy="135" r="62" fill="url(#spkRim)" stroke="#000" stroke-width="3"/><circle cx="300" cy="135" r="42" fill="url(#spkCone)" stroke="var(--accent)" stroke-opacity=".5" stroke-width="2"/><circle cx="300" cy="135" r="17" fill="url(#spkCap)"/></g>
+  <rect x="200" y="215" width="200" height="34" rx="6" fill="url(#spkMetal)" opacity=".9"/>
+  <text x="300" y="240" text-anchor="middle" font-family="Oswald, Impact, sans-serif" font-weight="700" font-size="22" letter-spacing="5" fill="#111">COLINS</text>
+<g class="spk-woofer"><circle cx="300" cy="468" r="207" fill="url(#spkRim)" stroke="#000" stroke-width="3"/><circle cx="481.1" cy="543.0" r="5" fill="url(#spkScrew)"/><circle cx="375.0" cy="649.1" r="5" fill="url(#spkScrew)"/><circle cx="225.0" cy="649.1" r="5" fill="url(#spkScrew)"/><circle cx="118.9" cy="543.0" r="5" fill="url(#spkScrew)"/><circle cx="118.9" cy="393.0" r="5" fill="url(#spkScrew)"/><circle cx="225.0" cy="286.9" r="5" fill="url(#spkScrew)"/><circle cx="375.0" cy="286.9" r="5" fill="url(#spkScrew)"/><circle cx="481.1" cy="393.0" r="5" fill="url(#spkScrew)"/><g class="spk-cone" style="transform-origin:300px 468px"><circle cx="300" cy="468" r="185" fill="url(#spkSurround)"/><circle cx="300" cy="468" r="159" fill="url(#spkCone)" stroke="var(--accent)" stroke-opacity=".55" stroke-width="2"/><circle cx="300" cy="468" r="137" fill="none" stroke="#fff" stroke-opacity=".05" stroke-width="2"/><circle cx="300" cy="468" r="115" fill="none" stroke="#fff" stroke-opacity=".05" stroke-width="2"/><circle cx="300" cy="468" r="92" fill="none" stroke="#fff" stroke-opacity=".05" stroke-width="2"/><circle cx="300" cy="468" r="56" fill="url(#spkCap)"/><ellipse cx="283" cy="448" rx="22" ry="13" fill="#fff" opacity=".18"/></g></g><g class="spk-woofer"><circle cx="300" cy="828" r="137" fill="url(#spkRim)" stroke="#000" stroke-width="3"/><circle cx="416.4" cy="876.2" r="5" fill="url(#spkScrew)"/><circle cx="348.2" cy="944.4" r="5" fill="url(#spkScrew)"/><circle cx="251.8" cy="944.4" r="5" fill="url(#spkScrew)"/><circle cx="183.6" cy="876.2" r="5" fill="url(#spkScrew)"/><circle cx="183.6" cy="779.8" r="5" fill="url(#spkScrew)"/><circle cx="251.8" cy="711.6" r="5" fill="url(#spkScrew)"/><circle cx="348.2" cy="711.6" r="5" fill="url(#spkScrew)"/><circle cx="416.4" cy="779.8" r="5" fill="url(#spkScrew)"/><g class="spk-cone" style="transform-origin:300px 828px"><circle cx="300" cy="828" r="115" fill="url(#spkSurround)"/><circle cx="300" cy="828" r="99" fill="url(#spkCone)" stroke="var(--accent)" stroke-opacity=".55" stroke-width="2"/><circle cx="300" cy="828" r="85" fill="none" stroke="#fff" stroke-opacity=".05" stroke-width="2"/><circle cx="300" cy="828" r="71" fill="none" stroke="#fff" stroke-opacity=".05" stroke-width="2"/><circle cx="300" cy="828" r="58" fill="none" stroke="#fff" stroke-opacity=".05" stroke-width="2"/><circle cx="300" cy="828" r="34" fill="url(#spkCap)"/><ellipse cx="290" cy="815" rx="14" ry="8" fill="#fff" opacity=".18"/></g></g>
+  <rect x="120" y="950" width="360" height="10" rx="5" fill="#000" opacity=".6"/>
+</svg></div>
 
   <header class="topbar">
     <div class="logo" title="Colins Sound Studio">
@@ -60,6 +84,7 @@
         </div>
       </div>
       <select id="themeSel" class="mini" title="Optik wählen"></select>
+      <button id="btnSpeaker" class="mini toggle on" title="Lautsprecher im Hintergrund an/aus">🔊</button>
       <button id="btnUpdate" class="mini" title="Nach Updates suchen">⟳</button>
     </div>
   </header>

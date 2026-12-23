@@ -10,7 +10,8 @@
   let recSession = null;
   let tuner = null;
   let previewCtx = null;
-  let previewSt = null;      // Hörprobe aus dem Liederbuch
+  let previewSt = null;
+  const spk = document.getElementById('speakerBg');      // Hörprobe aus dem Liederbuch
   let bufId = 1;
   let editTarget = 'guitar';
   const editView = new Proxy({}, {
@@ -87,6 +88,11 @@
     const step = Math.floor((beat % bpb) * 4);
     const playing = Engine.isPlaying() || (recSession && recSession.t0);
     $$('.seq .cell').forEach((c) => c.classList.toggle('now', !!playing && +c.dataset.step === step));
+    // Lautsprecher im Hintergrund wippt im Takt
+    if (spk && document.body.classList.contains('speaker')) {
+      const frac = beat % 1, boom = playing ? Math.exp(-frac * 7) * (Math.floor(beat) % bpb === 0 ? 1 : 0.6) : 0;
+      if (Math.abs(boom - (tick._boom || 0)) > 0.01) { tick._boom = boom; spk.style.setProperty('--boom', boom.toFixed(3)); }
+    }
     requestAnimationFrame(tick);
   }
 
@@ -1689,6 +1695,9 @@
     $('#tunerMode').onchange = () => { localStorage.setItem('css-tmode', $('#tunerMode').value); paintTunerStrings(-1); };
     // Suche
     $('#btnSearch').onclick = openSearch;
+    const spkOn = localStorage.getItem('css-speaker') !== '0';
+    document.body.classList.toggle('speaker', spkOn); $('#btnSpeaker').classList.toggle('on', spkOn);
+    $('#btnSpeaker').onclick = () => { const on = !document.body.classList.contains('speaker'); document.body.classList.toggle('speaker', on); $('#btnSpeaker').classList.toggle('on', on); localStorage.setItem('css-speaker', on ? '1' : '0'); Editor.draw(cursor); };
     $('#btnLib').onclick = () => openLibrary();
     $('#btnLesson').onclick = () => { if (!st.notes.length) { toast('Erst ein Lied laden oder Noten aufnehmen.'); openLibrary(); return; } openLesson(); };
     $('#search').onclick = (e) => { if (e.target.id === 'search') closeSearch(); const it = e.target.closest('.search-item'); if (it) runSearch(+it.dataset.i); };

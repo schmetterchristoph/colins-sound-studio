@@ -93,7 +93,7 @@
     const total = Engine.totalBeats(st);
     const C = { bg: css('--ed-bg'), line: css('--ed-line'), bar: css('--ed-bar'), accent: css('--accent'), accent2: css('--accent2'), text: css('--text'), dim: css('--text-dim'), note: css('--note'), noteSel: css('--note-sel'), panel: css('--panel') };
     g.clearRect(0, 0, W, L.h);
-    g.fillStyle = C.bg; g.fillRect(0, 0, W, L.h);
+    g.fillStyle = C.bg; g.globalAlpha = document.body.classList.contains('speaker') ? 0.42 : 1; g.fillRect(0, 0, W, L.h); g.globalAlpha = 1;
 
     const b0 = Math.max(0, Math.floor(xb(KEYS))), b1 = Math.ceil(xb(W)) + 1;
 

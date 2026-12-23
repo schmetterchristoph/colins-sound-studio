@@ -31,7 +31,7 @@ Gitarre ins Mikrofon spielen – das Studio hört zu, schreibt **Noten und Tabs*
 | 💾 Export | MP3 (192 kbit/s) oder WAV, Projekt speichern/öffnen (.colin), Audiodatei laden |
 | 📤 Teilen | Per E-Mail, WhatsApp, Datei kopieren (Strg+V überall einfügen), Ordner öffnen |
 | 🔣 Symbole | Bedienung mit Symbolen statt viel Text – Maus kurz über ein Symbol halten zeigt, was es macht |
-| 🎨 Optik | 6 Themes: Feuer, Neon Metal, Blutrot, Vintage Amp, Chrom & Blitz, Toxic Grün |
+| 🎨 Optik | Großer Lautsprecher im Hintergrund, der im Takt mitwippt (🔊 an/aus) · 6 Themes: Feuer, Neon Metal, Blutrot, Vintage Amp, Chrom & Blitz, Toxic Grün |
 | ⟳ Updates | Update-Knopf lädt neue Versionen direkt von GitHub und installiert sie |
 
 ## Installieren
