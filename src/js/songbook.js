@@ -83,6 +83,41 @@
     { id: 'elise', title: 'Für Elise (Anfang)', by: 'Ludwig van Beethoven', bpm: 70, level: 3, meter: 3, cat: 'Klassik',
       mel: 'r:2.5 E5:.25 D#5:.25 | E5:.25 D#5:.25 E5:.25 B4:.25 D5:.25 C5:.25 A4:.5 r:.25 C4:.25 E4:.25 A4:.25 | B4:.5 r:.25 E4:.25 G#4:.25 B4:.25 C5:.5 r:.25 E4:.25 E5:.25 D#5:.25 | E5:.25 D#5:.25 E5:.25 B4:.25 D5:.25 C5:.25 A4:.5 r:.25 C4:.25 E4:.25 A4:.25 | B4:.5 r:.25 E4:.25 C5:.25 B4:.25 A4:1.5',
       chords: 'Am Am E Am E', tags: 'klassik klavier beethoven elise' },
+
+    { id: 'wewish', title: 'We Wish You a Merry Christmas', by: 'Traditional (England)', bpm: 120, level: 1, meter: 3, cat: 'Weihnachten',
+      mel: 'r:2 D4 | G4 G4:.5 A4:.5 G4:.5 F#4:.5 | E4 E4 E4 | A4 A4:.5 B4:.5 A4:.5 G4:.5 | F#4 D4 D4 | B4 B4:.5 C5:.5 B4:.5 A4:.5 | G4 E4 D4:.5 D4:.5 | E4 A4 F#4 | G4:3',
+      chords: 'G G C D D Em C D G', tags: 'weihnachten christmas frohe' },
+    { id: 'wenceslas', title: 'Good King Wenceslas', by: 'Traditional (Piae Cantiones)', bpm: 110, level: 1, cat: 'Weihnachten',
+      mel: 'G4 G4 G4 A4 | G4 G4 D4:2 | E4 D4 E4 F#4 | G4:2 G4:2 | G4 G4 G4 A4 | G4 G4 D4:2 | E4 D4 E4 F#4 | G4:2 G4:2 | D5 C5 B4 A4 | B4 A4 G4:2 | E4 D4 E4 F#4 | G4:2 G4:2 | D4 D4 E4 F#4 | G4 G4 A4:2 | D5 C5 B4 A4 | G4:2 C5:2 | G4:4',
+      chords: 'G G C G G G C G G G D G G D G C G', tags: 'weihnachten koenig' },
+    { id: 'deckhalls', title: 'Deck the Halls (Anfang)', by: 'Traditional (Wales)', bpm: 120, level: 1, cat: 'Weihnachten',
+      mel: 'G4:1.5 F4:.5 E4 D4 | C4 D4 E4 C4 | D4:.5 E4:.5 F4:.5 D4:.5 E4:1.5 D4:.5 | C4 B3 C4:2 | G4:1.5 F4:.5 E4 D4 | C4 D4 E4 C4 | D4:.5 E4:.5 F4:.5 D4:.5 E4:1.5 D4:.5 | C4 B3 C4:2',
+      chords: 'C C G C C C G C', tags: 'weihnachten fa la la' },
+    { id: 'korobeiniki', title: 'Korobeiniki', by: 'Volkslied (Russland)', bpm: 140, level: 2, cat: 'Volkslieder & Folk',
+      mel: 'E5 B4:.5 C5:.5 D5 C5:.5 B4:.5 | A4 A4:.5 C5:.5 E5 D5:.5 C5:.5 | B4:1.5 C5:.5 D5 E5 | C5 A4 A4:2 | r:.5 D5 F5:.5 A5 G5:.5 F5:.5 | E5:1.5 C5:.5 E5 D5:.5 C5:.5 | B4 B4:.5 C5:.5 D5 E5 | C5 A4 A4:2',
+      chords: 'E Am E Am Dm C E Am', tags: 'russland russisch volkslied spiel' },
+    { id: 'godsave', title: 'God Save the King (My Country, ’Tis of Thee)', by: 'Traditional', bpm: 90, level: 1, meter: 3, cat: 'Volkslieder & Folk',
+      mel: 'G4 G4 A4 | F#4:1.5 G4:.5 A4 | B4 B4 C5 | B4:1.5 A4:.5 G4 | A4 G4 F#4 | G4:3 | D5 D5 D5 | D5:1.5 C5:.5 B4 | C5 C5 C5 | C5:1.5 B4:.5 A4 | B4 C5:.5 B4:.5 A4:.5 G4:.5 | B4:1.5 C5:.5 D5 | E5:.5 C5:.5 B4 A4 | G4:3',
+      chords: 'G D G G D G G G C D G G C G', tags: 'hymne england amerika heil dir im siegerkranz' },
+    // ---- weitere Übungen ----
+    { id: 'spider', title: 'Finger-Übung „Spinne“ (1-2-3-4)', by: 'Übung', bpm: 80, level: 1, practice: true, gen: 'spider', cat: 'Übungen',
+      chords: 'E5 E5 E5 E5 E5 E5', tags: 'uebung finger aufwaermen chromatisch spinne' },
+    { id: 'gdur', title: 'G-Dur-Tonleiter', by: 'Übung', bpm: 80, level: 1, practice: true, cat: 'Übungen',
+      mel: 'G2@0 A2@1 B2@1 C3@1 | D3@2 E3@2 F#3@2 G3@3 | G3@3 F#3@2 E3@2 D3@2 | C3@1 B2@1 A2@1 G2@0',
+      chords: 'G G D G', tags: 'uebung tonleiter anfaenger' },
+    { id: 'pentaem', title: 'Pentatonik-Übung in Em (offen)', by: 'Übung', bpm: 90, level: 1, practice: true, cat: 'Übungen',
+      mel: 'E2@0 G2@0 A2@1 B2@1 | D3@2 E3@2 G3@3 A3@3 | B3@4 D4@4 E4@5 G4@5 | G4@5 E4@5 D4@4 B3@4 | A3@3 G3@3 E3@2 D3@2 | B2@1 A2@1 G2@0 E2@0',
+      chords: 'Em Em Em Em Em Em', tags: 'uebung pentatonik solo rock blues' },
+    { id: 'bluesa', title: '12-Takt-Blues in A (Akkorde)', by: 'Übung', bpm: 100, level: 2, practice: true, gen: 'strum', swing: 0.6, cat: 'Übungen',
+      chords: 'A7 A7 A7 A7 D7 D7 A7 A7 E7 D7 A7 E7', tags: 'uebung blues akkorde shuffle' },
+    { id: 'reggae', title: 'Reggae-Offbeat Am – Dm – Em', by: 'Übung', bpm: 80, level: 2, practice: true, gen: 'offbeat', cat: 'Übungen',
+      chords: 'Am Am Dm Dm Am Am Em Am', tags: 'uebung reggae offbeat rhythmus' },
+    { id: 'picking', title: 'Zupf-Muster C – Am – F – G', by: 'Übung', bpm: 80, level: 2, practice: true, gen: 'arp', cat: 'Übungen',
+      chords: 'C Am F G C Am F G', tags: 'uebung zupfen picking fingerstyle' },
+    { id: 'rockE', title: 'Rock-Akkorde E – A – D', by: 'Übung', bpm: 120, level: 1, practice: true, gen: 'strum', rock: true, cat: 'Übungen',
+      chords: 'E E A A D D A E', tags: 'uebung rock akkorde schrummeln' },
+    { id: 'minor', title: 'Moll-Akkorde Em – Am – Dm', by: 'Übung', bpm: 90, level: 1, practice: true, gen: 'strum', cat: 'Übungen',
+      chords: 'Em Em Am Am Dm Dm Em Em', tags: 'uebung akkorde moll traurig' },
     // ---- Übungen ----
     { id: 'rising', title: 'Picking-Übung in Am (Arpeggio)', by: 'Übung', bpm: 90, level: 2, meter: 3, practice: true, gen: 'arp', cat: 'Übungen',
       chords: 'Am C D F Am C E E Am C D F Am E Am Am', tags: 'uebung zupfen picking arpeggio fingerstyle moll' },
@@ -136,6 +171,12 @@
       const strs = sh.map((f, i) => (f >= 0 ? { midi: T[i] + f, string: i } : null)).filter(Boolean);
       const b0 = bar * bpb, bass = strs[0], top = strs.filter((x) => x.string >= 3);
       const add = (x, start, dur) => out.push({ midi: x.midi, start, dur: dur * 0.95, vel: 0.8, string: x.string });
+      if (song.gen === 'spider') {
+        const sIdx = bar % 6;
+        [1, 2, 3, 4].forEach((f, k) => out.push({ midi: T[sIdx] + f, start: b0 + k, dur: 0.9, vel: 0.8, string: sIdx }));
+        return;
+      }
+      if (song.gen === 'offbeat') { [0.5, 1.5, 2.5, 3.5].forEach((q) => top.forEach((x) => add(x, b0 + q, 0.35))); add(bass, b0, 0.5); return; }
       if (song.gen === 'arp') {
         [bass, top[0], top[1], top[2], top[1], top[0]].forEach((x, k) => x && add(x, b0 + k * 0.5, 0.5));
       } else if (song.gen === 'waltz') {
@@ -150,7 +191,7 @@
   // Melodie-Text -> Noten {midi,start,dur,vel,string}
   S.parseMelody = function (song) {
     if (song.gen === 'blues') return genBlues(song);
-    if (song.gen === 'arp' || song.gen === 'strum' || song.gen === 'waltz') return genChords(song);
+    if (['arp', 'strum', 'waltz', 'spider', 'offbeat'].includes(song.gen)) return genChords(song);
     const notes = [];
     let beat = 0;
     song.mel.split('|').forEach((barTxt, bi) => {

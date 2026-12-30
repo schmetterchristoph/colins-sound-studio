@@ -498,3 +498,28 @@ body.speaker .dock { background: color-mix(in srgb, var(--bg2) 62%, transparent)
 body.speaker .ed-toolbar, body.speaker .inst-bar { background: color-mix(in srgb, var(--bg2) 70%, transparent); }
 @media (max-width: 1400px) { .speaker-bg { left: 260px; } }
 body.speaker .editor { background: transparent; }
+
+/* 1.1.2: Eingang-Hinweis und Live-Noten */
+.rec-input { font-size: 12px; color: var(--text-dim); margin: 6px 0 2px; line-height: 1.35; }
+.rec-input b { color: var(--accent2); }
+.rec-live { margin: 6px 0; padding: 8px 10px; border-radius: 8px; background: #050505; border: 1px solid var(--accent); display: flex; align-items: baseline; gap: 10px; min-height: 44px; }
+.rec-live b { font-size: 28px; color: var(--accent2); text-shadow: 0 0 12px var(--glow); }
+.rec-live span { font-size: 13px; color: var(--text-dim); }
+
+/* 1.1.2: Instrumente im Hintergrund */
+.speaker-bg .bg-inst { position: absolute; bottom: 0; height: auto; width: auto; filter: drop-shadow(0 0 18px rgba(0,0,0,.8)); }
+.speaker-bg .bg-guitar { left: 1%; height: 72%; transform: rotate(-6deg); transform-origin: bottom center; }
+.speaker-bg .bg-bass { left: 13%; height: 80%; transform: rotate(5deg); transform-origin: bottom center; }
+.speaker-bg .bg-drums { right: 0; height: 46%; }
+.speaker-bg .bg-mic { right: 33%; height: 52%; }
+.speaker-bg .bg-keys { left: 22%; height: 22%; }
+.speaker-bg .cym { transform-box: fill-box; transform-origin: center; transform: rotate(calc(var(--boom) * 6deg)); }
+.speaker-bg .kick { transform-box: fill-box; transform-origin: center; transform: scale(calc(1 + var(--boom) * .03)); }
+@media (max-width: 1400px) { .speaker-bg .bg-keys, .speaker-bg .bg-mic { display: none; } }
+.speaker-bg .bg-inst { bottom: 272px; }
+.speaker-bg .bg-guitar { height: 50%; }
+.speaker-bg .bg-bass { height: 55%; left: 11%; }
+.speaker-bg .bg-drums { height: 30%; right: 1%; }
+.speaker-bg .bg-mic { height: 38%; right: 30%; }
+.speaker-bg .bg-keys { height: 13%; left: 20%; }
+@media (max-width: 1400px) { .speaker-bg .bg-inst { bottom: 252px; } }

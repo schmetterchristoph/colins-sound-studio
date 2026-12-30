@@ -141,7 +141,16 @@
         if (ma) { $('#outSel').value = ma.deviceId; localStorage.setItem('css-out', ma.deviceId); }
       }
       Engine.sinkId = $('#outSel').value;
+      updateInputHint();
     } catch (e) { /* egal */ }
+  }
+  function updateInputHint() {
+    const el = $('#recInput'); if (!el) return;
+    const opt = $('#micSel').selectedOptions[0]; const name = opt && opt.value ? opt.textContent : '';
+    if (/m-?track\s*solo/i.test(name)) el.innerHTML = '🎛 M-Track Solo · 🎸 Kabel in <b>Eingang 2</b> (Schalter auf <b>GUITAR</b>)';
+    else if (MAUDIO.test(name)) el.innerHTML = '🎛 ' + escapeHtml(name.replace(/^.*\((.*)\).*$/, '$1')) + ' · 🎸 Gitarre in den Instrument-Eingang (Hi-Z / GUITAR)';
+    else el.innerHTML = name ? '🎤 ' + escapeHtml(name) : '🎤 Standard-Mikrofon';
+    el.title = name;
   }
   // gewählten Eingang (1, 2 oder beide) als Mono-Signal
   function inputNode(ctx, src) {
@@ -158,6 +167,36 @@
     });
     listMics();
     return stream;
+  }
+
+  // ---------- Live-Noten: beim Gitarre-Spielen erscheinen die Noten sofort im Editor ----------
+  function liveDetect(session, d, t) {
+    if (session.kind !== 'guitar' || !session.t0 || $('#recMode').value !== 'riff') return;
+    const sr = session.ctx.sampleRate, W = 2048;
+    const L = session.live || (session.live = { cur: null, cand: null, candN: 0, notes: [], scratch: null });
+    let rms = 0; for (let i = d.length - W; i < d.length; i++) rms += d[i] * d[i]; rms = Math.sqrt(rms / W);
+    const beat = (session.fromBeat || 0) + (t + d.length / sr - session.t0 - (session.latency || 0)) / (60 / st.bpm);
+    if (beat < 0) return;
+    let midi = null;
+    if (rms > 0.006) {
+      const r = Analysis.yin(d, d.length - W - 700, W, sr, 70, 1200, L.scratch);
+      if (r && r.f && r.conf > 0.75) midi = Math.round(Analysis.freqToMidi(r.f));
+      if (midi != null && (midi < 38 || midi > 90)) midi = null;
+    }
+    const chunkBeats = d.length / sr / (60 / st.bpm);
+    if (L.cur && midi === L.cur.midi) { L.cur.dur = Math.max(0.12, beat - L.cur.start); L.candN = 0; return; }
+    if (midi == null) { if (L.cur) L.cur = null; L.candN = 0; showLive(null); return; }
+    if (L.cand === midi) L.candN++; else { L.cand = midi; L.candN = 1; }
+    if (L.candN >= 2 || (!L.cur && rms > 0.03)) {
+      const n = { id: Editor.newId(), midi, start: Math.max(0, beat - chunkBeats * L.candN), dur: chunkBeats * L.candN, vel: Math.min(1, 0.4 + rms * 4), live: true };
+      Analysis.assignTabs([n]);
+      st.notes.push(n); L.notes.push(n); L.cur = n; L.candN = 0;
+      showLive(n);
+    }
+  }
+  function showLive(n) {
+    const el = $('#recLive'); if (!el) return;
+    el.innerHTML = n ? `<b>${Analysis.noteName(n.midi)}</b>${n.tab ? ` <span>${Analysis.STRING_NAMES[n.tab.string]}-Saite · Bund ${n.tab.fret}</span>` : ''}` : '<span>🎸 …</span>';
   }
 
   // ---------- Aufnahme ----------
@@ -184,6 +223,7 @@
       proc.onaudioprocess = (e) => {
         const d = e.inputBuffer.getChannelData(0);
         session.chunks.push({ t: e.playbackTime, data: new Float32Array(d) });
+        liveDetect(session, d, e.playbackTime);
       };
     }
     const voice = kind === 'voice' || midiOnly;
@@ -224,6 +264,7 @@
       $('#recLabel').textContent = countIn ? '🥢 …' : '⏹ STOPP';
       if (countIn) { $('#btnRecBig').classList.add('counting'); setTimeout(() => { if (recSession === session) { $('#btnRecBig').classList.remove('counting'); $('#recLabel').textContent = '⏹ STOPP'; } }, (lead + 0.25) * 1000); }
     }
+    if (kind === 'guitar') { $('#recLive').classList.remove('hidden'); showLive(null); }
     meterLoop(session);
   }
 
@@ -247,6 +288,8 @@
     $('#recLabel').textContent = 'REC'; $('#meterBar').style.width = '0';
     $('#btnVoiceRec').classList.remove('on'); $('#voiceRecLabel').textContent = 'REC';
     $('#btnMidiRec').classList.remove('on'); $('#btnMidiRec').textContent = '🎹 ● REC';
+    $('#recLive').classList.add('hidden');
+    if (s.live) st.notes = st.notes.filter((n) => !n.live); // die genaue Erkennung ersetzt die Live-Noten
     const midiRes = finishMidiCapture(s);
     if (s.stream) s.stream.getTracks().forEach((t) => t.stop());
     if (s.kind === 'midi' || (s.kind === 'guitar' && midiRes.count)) {
@@ -1674,7 +1717,7 @@
     $('#btnTuner').onclick = () => (tuner ? stopTuner() : startTuner());
     navigator.mediaDevices && navigator.mediaDevices.addEventListener && navigator.mediaDevices.addEventListener('devicechange', listMics);
     listMics();
-    $('#micSel').onchange = () => { localStorage.setItem('css-mic', $('#micSel').value); localStorage.setItem('css-mic-chosen', '1'); };
+    $('#micSel').onchange = () => { localStorage.setItem('css-mic', $('#micSel').value); localStorage.setItem('css-mic-chosen', '1'); updateInputHint(); };
     $('#outSel').onchange = () => {
       localStorage.setItem('css-out', $('#outSel').value); localStorage.setItem('css-out-chosen', '1');
       Engine.sinkId = $('#outSel').value;
